@@ -126,7 +126,8 @@ func TestRealServiceRoundtrip(t *testing.T) {
 		}},
 	}
 	writeJSON(t, filepath.Join(resourceDir, "echo.dsc.resource.json"), manifest)
-	template := json.RawMessage(`{"$schema":"https://aka.ms/dsc/schemas/v3/bundled/config/document.json","metadata":{"dscd":{"operation":"test"}},"parameters":{"Output":{"type":"string"}},"resources":[{"name":"Echo","type":"Sync.Integration/Echo","properties":{"output":"[parameters('Output')]"}}]}`)
+	// Keep the locking barrier test short on reconcilers with per-configuration scheduling.
+	template := json.RawMessage(`{"$schema":"https://aka.ms/dsc/schemas/v3/bundled/config/document.json","metadata":{"dscd":{"operation":"test","frequency":"1s"}},"parameters":{"Output":{"type":"string"}},"resources":[{"name":"Echo","type":"Sync.Integration/Echo","properties":{"output":"[parameters('Output')]"}}]}`)
 	put := func(value string, status int) string {
 		var desired struct{ Revision string }
 		api("PUT", machinePath+"/configurations/smoke", admin.Key,
