@@ -89,12 +89,12 @@ never pass a token as an argument:
 
 ```sh
 # In a root shell with access to the protected secret file:
-fleetsyncd register foobar --server https://fleetcfg.example.internal --token-stdin < /run/secrets/registry-registration-token
+fleetsyncd register foobar --server https://fleetcfg.example.internal --token-stdin < /run/secrets/fleetcfg-registration-token
 ```
 
 ```powershell
 # In an elevated terminal:
-Get-Content -LiteralPath 'C:\secure\registry-registration-token' |
+Get-Content -LiteralPath 'C:\secure\fleetcfg-registration-token' |
     & "$env:ProgramFiles\fleetsyncd\fleetsyncd.exe" register foobar --server https://fleetcfg.example.internal --token-stdin
 ```
 

@@ -170,7 +170,7 @@ Prefer JSON for the service config to avoid adding YAML purely for service confi
 
 ```json
 {
-  "serverUrl": "https://registry.example.internal",
+  "serverUrl": "https://fleetcfg.example.internal",
   "apiKeyFile": "/etc/dsc/fleetsyncd.key",
   "configDir": "/etc/dsc/config.d",
   "resultsDir": "/var/lib/dsc/results.d",

@@ -60,7 +60,7 @@ not change shared DSC directories' ownership or permissions.
 For automation, use a protected secret file in a root shell:
 
 ```sh
-fleetsyncd register foobar --server https://fleetcfg.example.internal --token-stdin < /run/secrets/registry-registration-token
+fleetsyncd register foobar --server https://fleetcfg.example.internal --token-stdin < /run/secrets/fleetcfg-registration-token
 ```
 
 `--token-stdin` reads one line without prompting, accepting LF, CRLF or EOF.
@@ -117,7 +117,7 @@ Start-Service fleetsyncd
 For automation, load the token from a restricted file rather than an argument:
 
 ```powershell
-Get-Content -LiteralPath 'C:\secure\registry-registration-token' |
+Get-Content -LiteralPath 'C:\secure\fleetcfg-registration-token' |
     & "$env:ProgramFiles\fleetsyncd\fleetsyncd.exe" register foobar --server https://fleetcfg.example.internal --token-stdin
 ```
 
