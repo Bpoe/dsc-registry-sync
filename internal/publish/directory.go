@@ -9,9 +9,11 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/Bpoe/fleetsync/internal/config"
 )
 
-const tempPrefix = ".dscregsync-"
+const tempPrefix = ".fleetsync-"
 
 type directory struct {
 	parent, root *os.Root
@@ -37,13 +39,13 @@ func openDirectory(path string, create bool) (*directory, error) {
 			parent.Close()
 		}
 	}()
-	info, err := parent.Lstat("dscregsync")
+	info, err := parent.Lstat(config.ManagedDirectory)
 	if create && errors.Is(err, os.ErrNotExist) {
-		err = makePrivateDirectory(parent, "dscregsync")
+		err = makePrivateDirectory(parent, config.ManagedDirectory)
 		if err != nil && !errors.Is(err, os.ErrExist) {
 			return nil, err
 		}
-		info, err = parent.Lstat("dscregsync")
+		info, err = parent.Lstat(config.ManagedDirectory)
 	}
 	if !create && errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -54,7 +56,7 @@ func openDirectory(path string, create bool) (*directory, error) {
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, errors.New("managed directory is not a regular directory")
 	}
-	root, err := parent.OpenRoot("dscregsync")
+	root, err := parent.OpenRoot(config.ManagedDirectory)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +75,7 @@ func (d *directory) close() {
 }
 
 func (d *directory) check() error {
-	current, err := d.parent.Lstat("dscregsync")
+	current, err := d.parent.Lstat(config.ManagedDirectory)
 	if err != nil {
 		return err
 	}
@@ -188,9 +190,12 @@ func (d *directory) cleanTemps(ctx context.Context) error {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		random := strings.TrimSuffix(strings.TrimPrefix(name, tempPrefix), ".tmp")
-		if strings.HasPrefix(name, tempPrefix) && strings.HasSuffix(name, ".tmp") &&
-			len(random) == 26 && strings.Trim(random, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") == "" {
+		random, staged := strings.CutPrefix(name, tempPrefix)
+		if !staged {
+			random, staged = strings.CutPrefix(name, ".dscregsync-")
+		}
+		random, temporary := strings.CutSuffix(random, ".tmp")
+		if staged && temporary && len(random) == 26 && strings.Trim(random, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") == "" {
 			if err := d.remove(ctx, name); err != nil {
 				return err
 			}

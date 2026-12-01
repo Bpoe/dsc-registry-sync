@@ -9,14 +9,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/publish"
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
+	"github.com/Bpoe/fleetsync/internal/publish"
 	"github.com/fsnotify/fsnotify"
 )
 
 type Service struct {
 	publisher  *publish.Publisher
-	client     *registry.Client
+	client     *fleetcfg.Client
 	root       string
 	log        *slog.Logger
 	changes    changes
@@ -25,7 +25,7 @@ type Service struct {
 	newWatcher func() (*fsnotify.Watcher, error)
 }
 
-func New(publisher *publish.Publisher, client *registry.Client, resultsDir string, log *slog.Logger) *Service {
+func New(publisher *publish.Publisher, client *fleetcfg.Client, resultsDir string, log *slog.Logger) *Service {
 	return &Service{
 		publisher: publisher, client: client, root: resultsDir, log: log,
 		changes:  changes{wake: make(chan struct{}, 1), names: make(map[string]bool)},
@@ -100,7 +100,7 @@ type pending struct {
 	id       string
 	done     bool
 	due      time.Time
-	schedule registry.Schedule
+	schedule fleetcfg.Schedule
 }
 
 // attempt returns true when the destination disappeared and its state can go.
@@ -114,7 +114,7 @@ func (s *Service) attempt(ctx context.Context, name string, state *pending) bool
 		return true
 	}
 	if err != nil {
-		if !errors.Is(err, registry.ErrInvalidReport) {
+		if !errors.Is(err, fleetcfg.ErrInvalidReport) {
 			state.due = time.Now().Add(state.schedule.Next(nil, true, time.Now(), rand.Float64()))
 		}
 		s.log.Warn("result snapshot unavailable", "unit", name, "retry_scheduled", !state.due.IsZero(), "error", err)
@@ -124,7 +124,7 @@ func (s *Service) attempt(ctx context.Context, name string, state *pending) bool
 		return false
 	}
 	if report.ID() != state.id {
-		state.id, state.done, state.schedule = report.ID(), false, registry.Schedule{}
+		state.id, state.done, state.schedule = report.ID(), false, fleetcfg.Schedule{}
 	}
 	response, err := s.client.Upload(ctx, report)
 	if ctx.Err() != nil {

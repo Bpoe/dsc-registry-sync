@@ -1,4 +1,4 @@
-package registry
+package fleetcfg
 
 import (
 	"bytes"
@@ -11,7 +11,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/jsondoc"
+	"github.com/Bpoe/fleetsync/internal/jsondoc"
 )
 
 const (
@@ -82,7 +82,7 @@ func (c *Client) Upload(ctx context.Context, report *Report) (ReportResponse, er
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, c.reports, bytes.NewReader(report.body))
 	if err != nil {
-		return ReportResponse{}, errors.New("cannot construct Registry report request")
+		return ReportResponse{}, errors.New("cannot construct Fleet Config report request")
 	}
 	request.Header.Set("Authorization", "ApiKey "+c.key)
 	request.Header.Set("Content-Type", "application/json")
@@ -105,5 +105,5 @@ func (c *Client) Upload(ctx context.Context, report *Report) (ReportResponse, er
 	default:
 		response.Permanent = res.StatusCode < 500
 	}
-	return response, fmt.Errorf("Registry report returned HTTP %d", res.StatusCode)
+	return response, fmt.Errorf("Fleet Config report returned HTTP %d", res.StatusCode)
 }

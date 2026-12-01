@@ -11,13 +11,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/config"
-	"github.com/Bpoe/dsc-registry-sync/internal/provision"
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
+	"github.com/Bpoe/fleetsync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
+	"github.com/Bpoe/fleetsync/internal/provision"
 	"golang.org/x/term"
 )
 
-const registrationUsage = "Usage: dscregsyncd register <machine-name> --server <registry-url> [--config path] [--token-stdin]\nThe token is read without echo from the terminal, or as one line with --token-stdin.\n"
+const registrationUsage = "Usage: fleetsyncd register <machine-name> --server <server-url> [--config path] [--token-stdin]\nThe token is read without echo from the terminal, or as one line with --token-stdin.\n"
 
 var errRestoreTerminal = errors.New("cannot restore terminal settings after registration token input")
 
@@ -30,7 +30,7 @@ func parseRegister(args []string) (registerOptions, error) {
 	options := registerOptions{}
 	flags := flag.NewFlagSet("register", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	flags.StringVar(&options.server, "server", "", "Registry HTTP or HTTPS origin")
+	flags.StringVar(&options.server, "server", "", "Fleet Config HTTP or HTTPS origin")
 	flags.StringVar(&options.path, "config", config.DefaultPath(), "destination service JSON configuration")
 	flags.BoolVar(&options.stdin, "token-stdin", false, "read one token line from standard input")
 	// flag stops at a positional argument. Consume the documented leading name
@@ -46,7 +46,7 @@ func parseRegister(args []string) (registerOptions, error) {
 	} else if flags.NArg() != 0 {
 		return options, errors.New("unexpected registration arguments")
 	}
-	if !registry.ValidMachineName(options.name) || options.server == "" {
+	if !fleetcfg.ValidMachineName(options.name) || options.server == "" {
 		return options, errors.New("registration requires a valid machine name and --server")
 	}
 	return options, nil
@@ -65,13 +65,16 @@ func runRegister(ctx context.Context, args []string, input io.Reader, output, di
 		return 0
 	}
 	if err != nil {
-		fmt.Fprintln(diagnostics, "Invalid registration command; use dscregsyncd register --help.")
+		fmt.Fprintln(diagnostics, "Invalid registration command; use fleetsyncd register --help.")
 		return 2
 	}
 	cfg := config.Defaults()
-	cfg.RegistryURL = options.server
-	cfg.APIKeyFile = filepath.Join(filepath.Dir(options.path), "dscregsyncd.key")
+	cfg.ServerURL = options.server
+	cfg.APIKeyFile = filepath.Join(filepath.Dir(options.path), "fleetsyncd.key")
 	if err := cfg.Validate(); err != nil {
+		return fail(err)
+	}
+	if err := config.CheckLegacyLayout(cfg.ConfigDir, cfg.ResultsDir); err != nil {
 		return fail(err)
 	}
 	files, err := provision.Prepare(options.path, cfg)
@@ -84,7 +87,7 @@ func runRegister(ctx context.Context, args []string, input io.Reader, output, di
 			code = 1
 		}
 	}()
-	if strings.HasPrefix(cfg.RegistryURL, "http://") {
+	if strings.HasPrefix(cfg.ServerURL, "http://") {
 		if _, err := fmt.Fprint(diagnostics, "WARNING: HTTP connections are not encrypted. Registration tokens\nand machine API keys may be exposed in transit.\n\n"); err != nil {
 			return fail(errors.New("cannot write registration transport warning"))
 		}
@@ -93,7 +96,7 @@ func runRegister(ctx context.Context, args []string, input io.Reader, output, di
 	if err != nil {
 		return fail(err)
 	}
-	result, err := registry.Register(ctx, cfg, options.name, token)
+	result, err := fleetcfg.Register(ctx, cfg, options.name, token)
 	if err != nil {
 		return fail(err)
 	}
@@ -104,7 +107,7 @@ func runRegister(ctx context.Context, args []string, input io.Reader, output, di
 		return fail(errors.New("machine registered remotely and configuration published, but cleanup was incomplete; administrator-assisted recovery may be required"))
 	}
 	if _, err := fmt.Fprintf(output, "Machine registered successfully.\nName: %s\nID: %s\nServer: %s\nConfiguration: %s\n",
-		result.Name, result.ID, cfg.RegistryURL, filepath.Clean(options.path)); err != nil {
+		result.Name, result.ID, cfg.ServerURL, filepath.Clean(options.path)); err != nil {
 		return 1
 	}
 	return 0
@@ -137,7 +140,7 @@ func readToken(ctx context.Context, input io.Reader, prompt io.Writer, stdin boo
 		return "", errors.New("cannot read registration token; use a terminal or --token-stdin")
 	}
 	token := string(data)
-	if !registry.ValidRegistrationToken(token) {
+	if !fleetcfg.ValidRegistrationToken(token) {
 		return "", errors.New("missing or invalid registration token")
 	}
 	return token, nil

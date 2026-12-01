@@ -1,4 +1,4 @@
-package registry
+package fleetcfg
 
 import (
 	"net/http"

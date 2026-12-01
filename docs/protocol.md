@@ -1,6 +1,6 @@
 # HTTP and filesystem integration contract
 
-**Authority:** https://github.com/Bpoe/dsc-registry/blob/main/docs/api.md and https://github.com/Bpoe/dsc-reconciler/blob/main/docs/design.md . This is a consumer-oriented reference, not a fork of the server schema. Verify contract changes against the current code during each implementation PR.
+**Authority:** https://github.com/Bpoe/fleetcfg/blob/main/docs/api.md and https://github.com/Bpoe/dsc-reconciler/blob/main/docs/design.md . This is a consumer-oriented reference, not a fork of the server schema. Verify contract changes against the current code during each implementation PR.
 
 ## Transport policy
 
@@ -11,14 +11,14 @@ in transit. HTTPS uses normal OS trust roots and certificate/hostname verificati
 redirects are refused for both transports. Origins cannot contain credentials,
 non-root paths, queries or fragments; other schemes are rejected.
 
-Upstream documentation discrepancy: Registry's API introduction still says deployed
-endpoints require HTTPS, but `cmd/dscregd/main.go` supports HTTP when TLS is not
+Upstream documentation discrepancy: Fleet Config's API introduction still says deployed
+endpoints require HTTPS, but `cmd/fleetcfgd/main.go` supports HTTP when TLS is not
 configured. This client's transport choice does not change authentication or API
 payloads; administrators choose the transport appropriate for their deployment.
 
 ## One-shot machine registration
 
-Registry PR 15 (merged as `7d32b508c191e92f778747188eeacf90493b44b6`)
+Fleet Config PR 15 (merged as `7d32b508c191e92f778747188eeacf90493b44b6`)
 adds `POST /v1/agent/register`, using `Authorization: Bearer <registration-token>`
 and `Content-Type: application/json`. The request is exactly `{"name":"foobar"}`;
 the machine name is a UTF-8 display name (1-256 bytes, no surrounding whitespace
@@ -41,7 +41,7 @@ invalid/expired registration token; `409` means an already registered name.
 Network errors or an invalid success response can leave the remote outcome
 uncertain; server failures/local persistence failures require administrator
 inspection/recovery, not blind re-registration. Token creation and replacement
-key issuance remain Registry administrator operations.
+key issuance remain Fleet Config administrator operations.
 
 On success the one-shot command securely publishes only the service JSON and
 separate key file, not a machine ID. No sync/report protocol or daemon loop is
@@ -57,14 +57,14 @@ Authorization: ApiKey dscm_<keyId>.<secret>
 If-None-Match: "machine-<uuid>-config-<revision>"
 ```
 
-- Store/send the **exact quoted HTTP ETag** from Registry; example formatting above is illustrative.
+- Store/send the **exact quoted HTTP ETag** from Fleet Config; example formatting above is illustrative.
 - `200` JSON: `configurationRevision` integer and `configurations` array with `name` (safe lowercase stem), `revision` (opaque UUID), `template` (JSON object), `parameters` (optional object or null). ETag and Cache-Control headers supplied.
 - `304`: no JSON payload; Cache-Control may still define next polling interval; do not change local configuration files.
 - Only trust a complete valid `200` as the authoritative set of desired names. Never delete because of error/partial JSON/304.
 
 ### Client validation and poll policy
 
-- Read `configDir/dscregsync/machine.etag` once at startup without creating it.
+- Read `configDir/fleetsync/machine.etag` once at startup without creating it.
   Preserve the validator bytes, including quotes and a weak `W/` prefix, trimming
   only one terminal LF or CRLF. The tag limit is 4096 bytes (excluding the newline).
   Missing root/directory/file means no validator; malformed, unreadable or
@@ -77,9 +77,9 @@ If-None-Match: "machine-<uuid>-config-<revision>"
   Reject duplicate JSON properties, invalid UTF-8, excessive nesting, trailing
   data and legacy `{format,content}` document wrappers. Ignore additive response
   fields and retain opaque document bytes/numbers without DSC interpretation.
-- Names use Registry's 1-64-byte lowercase ASCII stem grammar. Windows device
+- Names use Fleet Config's 1-64-byte lowercase ASCII stem grammar. Windows device
   stems (including dot extensions) are also rejected on Linux and Windows.
-  Registry currently permits these; upstream alignment is needed. The client
+  Fleet Config currently permits these; upstream alignment is needed. The client
   fails the entire response, never sanitizes a name or skips a bad unit.
 - A 304 has no collection and cannot replace the committed validator. An
   unsolicited 304 without a request validator is an error. A validated 200
@@ -119,14 +119,14 @@ Example 200 body:
 With a fully installed `docker` unit:
 
 ```text
-config.d/dscregsync/docker.json
-config.d/dscregsync/docker.parameters.json   # absent if server parameters null/missing
-config.d/dscregsync/.docker.revision          # UUID (not inputHash)
-config.d/dscregsync/machine.etag              # complete collection HTTP validator
-results.d/dscregsync/docker.json.result.json # dscd-generated JSON envelope
+config.d/fleetsync/docker.json
+config.d/fleetsync/docker.parameters.json   # absent if server parameters null/missing
+config.d/fleetsync/.docker.revision          # UUID (not inputHash)
+config.d/fleetsync/machine.etag              # complete collection HTTP validator
+results.d/fleetsync/docker.json.result.json # dscd-generated JSON envelope
 ```
 
-`dscd` recursively discovers `.json` templates, ignores dot-prefixed names and does not execute `.parameters.json` alone. Its result envelope contains `configuration: "dscregsync/docker.json"` and potentially `parameters: "dscregsync/docker.parameters.json"`; `inputHash` may be absent for failures. `dscd` must hold its per-unit protection until the result is fully published.
+`dscd` recursively discovers `.json` templates, ignores dot-prefixed names and does not execute `.parameters.json` alone. Its result envelope contains `configuration: "fleetsync/docker.json"` and potentially `parameters: "fleetsync/docker.parameters.json"`; `inputHash` may be absent for failures. `dscd` must hold its per-unit protection until the result is fully published.
 
 Current reconciler source implements that protection: Linux opens without
 following symlinks, acquires exclusive `flock` and checks pathname identity;
@@ -138,7 +138,7 @@ PR 2 rechecked reconciler source at
 `d6010bf737dbbbfd56d69d98d1fc20132022c8dd` and tests the same protection in
 separate helper processes on both platforms, without invoking DSC.
 
-On update/removal `dscregsyncd` removes the **old template first**, only after respecting OS-specific protection. It then removes the old result and parameters; for an update it publishes the new parameters if present, writes `.docker.revision`, then atomically publishes `docker.json` last. Complete the whole 200 collection before writing `machine.etag`.
+On update/removal `fleetsyncd` removes the **old template first**, only after respecting OS-specific protection. It then removes the old result and parameters; for an update it publishes the new parameters if present, writes `.docker.revision`, then atomically publishes `docker.json` last. Complete the whole 200 collection before writing `machine.etag`.
 
 The publisher stages compact, sorted-key JSON using exact JSON numbers (no
 floating-point conversion), with same-directory hidden private files. Absent
@@ -166,7 +166,7 @@ backup, lock file or rollback protocol is used.
 
 ## Machine report POST
 
-Prefer the current history API:
+Prefer the current report API:
 
 ```http
 POST /v1/agent/reports HTTP/1.1
@@ -179,7 +179,7 @@ Content-Type: application/json
   "uploadId": "95951a72-7b8f-43e2-b602-1802d091c91d",
   "result": {
     "schemaVersion": 1,
-    "configuration": "dscregsync/docker.json",
+    "configuration": "fleetsync/docker.json",
     "operation": "test",
     "startedAt": "2026-10-18T12:00:00Z",
     "finishedAt": "2026-10-18T12:00:00.005Z",
@@ -195,7 +195,7 @@ Content-Type: application/json
 
 - Do not synthesize or reinterpret `result`; send the exact bytes of the `dscd` envelope as a nested JSON object, not JSON-encoded string. Copy bytes into wrapper without changing their encoding/whitespace across retries. No `inputHash` validation to infer revision.
 - `201 Created`: accepted new historical report; `200 OK`: exact duplicate of an existing accepted upload ID, both success. `409`: upload ID reused with different content/revision — a fatal identity error, not an obsolete-revision signal. `401/403` credential/role problems; transient 429/503/5xx are retryable with reasonable backoff.
-- Unlike the original API, the current report-history API **accepts old or removed configuration content revisions**. The server's current status view filters reports by current desired revision.
+- Unlike the original API, the current report API **accepts old or removed configuration content revisions**. The server retains the latest accepted report per name. Its current status view compares that report with the current desired revision.
 - The legacy `POST /v1/agent/configurations/{name}/report` exists with a slightly different wrapper and `204` on success. Use only if explicitly required by server compatibility; do not silently fall back on new-route errors.
 
 ### Upload identity and exact bytes
@@ -204,7 +204,7 @@ The fixed UUIDv5 namespace is `4e70e5f8-87c8-5e72-90bb-645fb9c79a04`.
 Its RFC 9562 name input is this concatenation, in order:
 
 1. Unsigned 32-bit big-endian byte length of the validated ASCII configuration name, followed by those name bytes.
-2. Unsigned 32-bit big-endian byte length of the canonical lowercase Registry revision UUID, followed by its ASCII bytes.
+2. Unsigned 32-bit big-endian byte length of the canonical lowercase Fleet Config revision UUID, followed by its ASCII bytes.
 3. The 32 raw bytes of SHA-256 over the **entire exact result file**, including any leading/trailing JSON whitespace or terminal newline.
 
 Apply standard UUIDv5: SHA-1 over the namespace's 16 network-order bytes and the
@@ -218,16 +218,16 @@ by one LF produce `8d9330d3-1b7e-5980-9256-dac0bfe18b18`.
 The wrapper is constructed once by directly appending the original file bytes as
 the `result` value; never pass it through `json.Marshal`, even as `RawMessage`
 (which would compact/re-escape it). The client owns this immutable request body.
-Registry trims whitespace outside the nested JSON value but preserves everything
+Fleet Config trims whitespace outside the nested JSON value but preserves everything
 inside it. File whitespace changes intentionally produce a different upload ID.
 Exact retries/restarts of an unchanged file produce the same ID/body; different
 execution payloads produce different IDs without a persistent ledger.
 
 Results are bounded to 16 MiB minus 512 bytes of reserved wrapper space.
-The complete wrapper must also fit 16 MiB, Registry's default report limit.
+The complete wrapper must also fit 16 MiB, Fleet Config's default report limit.
 Validate UTF-8, complete object-shaped JSON, duplicate properties and nesting
 including the wrapper level, but leave envelope semantics and resource payloads
-to Registry. Never require an `inputHash`; input failures legitimately omit it.
+to Fleet Config. Never require an `inputHash`; input failures legitimately omit it.
 A stricter server limit can return `413`, which is not retried unchanged.
 
 ### Report retry and watcher policy
@@ -272,7 +272,7 @@ behavior.
 
 ## Compatibility check before integration
 
-Registry `5a4ddb543afc103de3ad933922ed5f603f3ff656` documents and implements
+Fleet Config `5a4ddb543afc103de3ad933922ed5f603f3ff656` documents and implements
 client-defined envelope paths in `docs/api.md` and `internal/report/report.go`.
 `configuration` must be a nonempty string; optional/null `parameters` may be any
 string, including empty. The old hardcoded `managed/` restriction is no longer
@@ -288,7 +288,7 @@ Stage 4 adds an opt-in real-peer roundtrip, pinned to these same revisions and
 DSC 3.3.0. A harmless resource barrier holds actual `dscd` protection while an
 update waits; the unchanged report envelope is accepted after its desired
 configuration is removed. Windows runtime passed locally; Linux and Windows CI
-now also pass the relative-path fix, exact history bytes, OS protection and
+now also pass the relative-path fix, exact retained report bytes, OS protection and
 restart deduplication checks. Package lifecycle jobs pass separately. Actual
 target-deployment and whole-machine reboot acceptance remain required.
 See [deployment.md](deployment.md#builds-ci-and-acceptance-evidence).

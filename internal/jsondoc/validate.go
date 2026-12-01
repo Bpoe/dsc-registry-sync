@@ -10,7 +10,7 @@ import (
 )
 
 // Validate rejects duplicate properties, invalid UTF-8, trailing values and
-// nesting beyond the Registry's 128-level limit. Errors never include input.
+// nesting beyond the Fleet Config's 128-level limit. Errors never include input.
 func Validate(data []byte) error {
 	invalid := errors.New("invalid or ambiguous JSON document")
 	if !utf8.Valid(data) {

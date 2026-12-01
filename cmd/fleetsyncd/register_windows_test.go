@@ -21,11 +21,11 @@ func requireRegistrationPrivilege(t *testing.T) {
 }
 
 func TestRegistrationConsoleCancellation(t *testing.T) {
-	if os.Getenv("DSCREGSYNC_TEST_CONSOLE") != "1" {
+	if os.Getenv("FLEETSYNC_TEST_CONSOLE") != "1" {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestRegistrationConsoleCancellation$")
-		cmd.Env = append(os.Environ(), "DSCREGSYNC_TEST_CONSOLE=1")
+		cmd.Env = append(os.Environ(), "FLEETSYNC_TEST_CONSOLE=1")
 		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_CONSOLE}
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("console cancellation subprocess failed: %v\n%s", err, output)

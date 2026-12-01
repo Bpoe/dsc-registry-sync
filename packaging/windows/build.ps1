@@ -14,22 +14,22 @@ if ([bigint]$parts[0] -gt 255 -or [bigint]$parts[1] -gt 255 -or [bigint]$parts[2
 }
 $productVersion = $Version.Substring(1)
 $output = [IO.Path]::GetFullPath($OutputDirectory)
-$stage = Join-Path ([IO.Path]::GetTempPath()) ('dscregsyncd-build-' + [guid]::NewGuid().ToString('N'))
+$stage = Join-Path ([IO.Path]::GetTempPath()) ('fleetsyncd-build-' + [guid]::NewGuid().ToString('N'))
 $previousCGO = $env:CGO_ENABLED
 try {
     New-Item -ItemType Directory -Path $stage -Force | Out-Null
-    $binary = Join-Path $stage 'dscregsyncd.exe'
+    $binary = Join-Path $stage 'fleetsyncd.exe'
     $env:CGO_ENABLED = '0'
-    go build -trimpath -ldflags "-X main.version=$Version" -o $binary .\cmd\dscregsyncd
+    go build -trimpath -ldflags "-X main.version=$Version" -o $binary .\cmd\fleetsyncd
     if ($LASTEXITCODE -ne 0) { throw 'Go build failed.' }
     # MSBuild imports VERSION from the environment; NuGet needs an unprefixed version.
-    dotnet build "$PSScriptRoot\msi\dscregsyncd.wixproj" --configuration Release --nologo `
+    dotnet build "$PSScriptRoot\msi\fleetsyncd.wixproj" --configuration Release --nologo `
         "-p:Version=$productVersion" "-p:ProductVersion=$productVersion" "-p:BinaryPath=$binary" `
         "-p:BaseIntermediateOutputPath=$stage\obj\" "-p:IntermediateOutputPath=$stage\obj\" `
         "-p:MSBuildProjectExtensionsPath=$stage\obj\" "-p:OutputPath=$stage\output\"
     if ($LASTEXITCODE -ne 0) { throw 'WiX build failed.' }
     New-Item -ItemType Directory -Path $output -Force | Out-Null
-    Copy-Item -LiteralPath "$stage\output\dscregsyncd-$productVersion-windows-amd64.msi" -Destination $output
+    Copy-Item -LiteralPath "$stage\output\fleetsyncd-$productVersion-windows-amd64.msi" -Destination $output
 }
 finally {
     $env:CGO_ENABLED = $previousCGO

@@ -1,14 +1,15 @@
 [Unit]
-Description=DSC Registry synchronization daemon
+Description=Fleet Config synchronization daemon
 Wants=network-online.target
-After=network-online.target
-ConditionPathExists=/etc/dsc/dscregsyncd.json
+After=network-online.target dscregsyncd.service
+Conflicts=dscregsyncd.service
+ConditionPathExists=/etc/dsc/fleetsyncd.json
 
 [Service]
 Type=simple
 User=root
 Group=root
-ExecStart=/usr/bin/dscregsyncd -config /etc/dsc/dscregsyncd.json
+ExecStart=/usr/bin/fleetsyncd -config /etc/dsc/fleetsyncd.json
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=40s

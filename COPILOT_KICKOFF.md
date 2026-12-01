@@ -2,7 +2,7 @@
 
 Please implement **PR 1 — daemon baseline and conditional desired-state retrieval** in this repository.
 
-1. Before coding, read `AGENTS.md`, `docs/design.md`, `docs/protocol.md`, `docs/implementation-plan.md`, and current `Bpoe/dsc-registry/docs/api.md`.
+1. Before coding, read `AGENTS.md`, `docs/design.md`, `docs/protocol.md`, `docs/implementation-plan.md`, and current `Bpoe/fleetcfg/docs/api.md`.
 2. Implement only the scope of PR 1. This includes the Go executable, JSON configuration validation, structured logging, service lifecycle suitable for foreground testing, a testable HTTP client for machine-scoped conditional configuration polling, ETag read behavior, caching/jitter/backoff, and focused tests.
 3. Do **not** publish local configurations, write `machine.etag`, implement locks, watch results, POST reports, or add systemd/MSI packaging in this PR. Those belong to PRs 2–4.
 4. Follow standard Go conventions, standard library first, shallow packages, and avoid frameworks. Keep credentials out of logs and tests.

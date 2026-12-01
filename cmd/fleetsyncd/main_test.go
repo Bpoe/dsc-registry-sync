@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/config"
-	"github.com/Bpoe/dsc-registry-sync/internal/publish"
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
+	"github.com/Bpoe/fleetsync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
+	"github.com/Bpoe/fleetsync/internal/publish"
 )
 
 func TestPollCommitsOnlyAppliedCollections(t *testing.T) {
@@ -28,7 +28,7 @@ func TestPollCommitsOnlyAppliedCollections(t *testing.T) {
 		secret := rand.Text()
 		root := t.TempDir()
 		configDir, resultsDir := filepath.Join(root, "config.d"), filepath.Join(root, "results.d")
-		managed := filepath.Join(configDir, "dscregsync")
+		managed := filepath.Join(configDir, "fleetsync")
 		if committed != "" {
 			if err := os.MkdirAll(managed, 0700); err != nil {
 				t.Fatal(err)
@@ -84,7 +84,7 @@ func TestPollCommitsOnlyAppliedCollections(t *testing.T) {
 				io.WriteString(w, secret)
 			}
 		}))
-		client := registry.NewClient(server.URL, key, time.Second)
+		client := fleetcfg.NewClient(server.URL, key, time.Second)
 		ctx, cancel := context.WithCancel(context.Background())
 		var logs bytes.Buffer
 		var delays []time.Duration
@@ -107,7 +107,7 @@ func TestPollCommitsOnlyAppliedCollections(t *testing.T) {
 						}
 					}
 				case 7:
-					tag, err := registry.ReadETag(configDir)
+					tag, err := fleetcfg.ReadETag(configDir)
 					if err != nil || tag != `"one"` {
 						t.Error("failed publisher committed validator")
 					}
@@ -140,7 +140,7 @@ func TestPollCommitsOnlyAppliedCollections(t *testing.T) {
 			strings.Contains(logs.String(), `"etag"`) {
 			t.Fatal("poll logs leaked response or credential content")
 		}
-		tag, err := registry.ReadETag(configDir)
+		tag, err := fleetcfg.ReadETag(configDir)
 		if err != nil || tag != `"empty"` {
 			t.Fatal("authoritative empty collection did not commit")
 		}
@@ -169,12 +169,12 @@ func TestForegroundErrorPreservesStateAndShutdown(t *testing.T) {
 		}
 		if cached {
 			for path, content := range map[string]string{
-				filepath.Join(cfg.ConfigDir, "dscregsync", "machine.etag"):             "W/\"committed\"\n",
-				filepath.Join(cfg.ConfigDir, "dscregsync", "docker.json"):              "{}",
-				filepath.Join(cfg.ConfigDir, "dscregsync", "docker.parameters.json"):   "{}",
-				filepath.Join(cfg.ConfigDir, "dscregsync", ".docker.revision"):         "installed",
-				filepath.Join(cfg.ConfigDir, "local", "owned.json"):                    "{}",
-				filepath.Join(cfg.ResultsDir, "dscregsync", "docker.json.result.json"): "{}",
+				filepath.Join(cfg.ConfigDir, "fleetsync", "machine.etag"):             "W/\"committed\"\n",
+				filepath.Join(cfg.ConfigDir, "fleetsync", "docker.json"):              "{}",
+				filepath.Join(cfg.ConfigDir, "fleetsync", "docker.parameters.json"):   "{}",
+				filepath.Join(cfg.ConfigDir, "fleetsync", ".docker.revision"):         "installed",
+				filepath.Join(cfg.ConfigDir, "local", "owned.json"):                   "{}",
+				filepath.Join(cfg.ResultsDir, "fleetsync", "docker.json.result.json"): "{}",
 			} {
 				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 					t.Fatal(err)
@@ -195,7 +195,7 @@ func TestForegroundErrorPreservesStateAndShutdown(t *testing.T) {
 			cancel()
 			w.WriteHeader(503)
 		}))
-		cfg.RegistryURL = server.URL
+		cfg.ServerURL = server.URL
 		data, _ := json.Marshal(cfg)
 		path := filepath.Join(root, "service.json")
 		if err := os.WriteFile(path, data, 0600); err != nil {
@@ -288,7 +288,7 @@ func TestPollingContinuesDuringBlockedReportUpload(t *testing.T) {
 	}
 	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	p := publish.New(cfg.ConfigDir, cfg.ResultsDir, log)
-	c := &registry.Collection{Configurations: []registry.Configuration{{
+	c := &fleetcfg.Collection{Configurations: []fleetcfg.Configuration{{
 		Name: "docker", Revision: "11111111-1111-4111-8111-111111111111", Template: []byte("{}"),
 	}}}
 	if err := p.Apply(context.Background(), c, `"one"`); err != nil {
@@ -298,10 +298,10 @@ func TestPollingContinuesDuringBlockedReportUpload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(cfg.ResultsDir, "dscregsync"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(cfg.ResultsDir, "fleetsync"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cfg.ResultsDir, "dscregsync", "docker.json.result.json"), data, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(cfg.ResultsDir, "fleetsync", "docker.json.result.json"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -327,7 +327,7 @@ func TestPollingContinuesDuringBlockedReportUpload(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	cfg.RegistryURL = server.URL
+	cfg.ServerURL = server.URL
 	configData, _ := json.Marshal(cfg)
 	path := filepath.Join(root, "service.json")
 	if err := os.WriteFile(path, configData, 0600); err != nil {
@@ -348,5 +348,111 @@ func TestPollingContinuesDuringBlockedReportUpload(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), key) || strings.Contains(logs.String(), "HTTP connections are not encrypted") {
 		t.Fatal("daemon leaked a credential or emitted a registration-only transport warning")
+	}
+}
+
+func TestUpgradeReusesManagedState(t *testing.T) {
+	const (
+		revision = "77701b57-ddb9-4e7b-b235-b04ed87e3468"
+		etag     = "\"legacy-etag\""
+		key      = "dscm_existing.secret"
+		result   = "{\"schemaVersion\":1,\"configuration\":\"dscregsync/docker.json\"}\n"
+	)
+	report, err := fleetcfg.NewReport("docker", revision, []byte(result))
+	if err != nil {
+		t.Fatal(err)
+	}
+	polled, uploaded := make(chan struct{}, 1), make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "ApiKey "+key {
+			t.Error("existing machine credential was not retained")
+		}
+		switch r.URL.Path {
+		case "/v1/agent/configurations":
+			if r.Header.Get("If-None-Match") != etag {
+				t.Error("first poll did not reuse the committed validator")
+			}
+			w.Header().Set("ETag", etag)
+			w.WriteHeader(http.StatusNotModified)
+			polled <- struct{}{}
+		case "/v1/agent/reports":
+			body, err := io.ReadAll(r.Body)
+			if err != nil || !bytes.Contains(body, []byte(result)) ||
+				!bytes.Contains(body, []byte(report.ID())) || !bytes.Contains(body, []byte(revision)) {
+				t.Error("existing report bytes, upload ID or revision changed")
+			}
+			w.WriteHeader(http.StatusOK)
+			uploaded <- struct{}{}
+		default:
+			t.Error("unexpected request")
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	root := t.TempDir()
+	configDir, resultsDir := filepath.Join(root, "config.d"), filepath.Join(root, "results.d")
+	oldInputs, oldResults := filepath.Join(configDir, "dscregsync"), filepath.Join(resultsDir, "dscregsync")
+	for _, dir := range []string{oldInputs, oldResults} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path, keyPath := filepath.Join(root, "fleetsyncd.json"), filepath.Join(root, "fleetsyncd.key")
+	for path, data := range map[string]string{
+		keyPath: key, filepath.Join(oldInputs, "machine.etag"): etag,
+		filepath.Join(oldInputs, ".docker.revision"): revision,
+		filepath.Join(oldInputs, "docker.json"):      "{}", filepath.Join(oldInputs, "docker.parameters.json"): "{}",
+		filepath.Join(oldResults, "docker.json.result.json"): result,
+	} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeJSON(t, path, map[string]string{"registryUrl": server.URL, "apiKeyFile": keyPath, "configDir": configDir, "resultsDir": resultsDir})
+	blocked := func() {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		var log bytes.Buffer
+		code := runReady(ctx, []string{"-config", path}, &log, func() {
+			t.Error("service became ready with an unmigrated subtree")
+			cancel()
+		})
+		if code != 1 || !strings.Contains(log.String(), "legacy dscregsync directory exists") {
+			t.Fatalf("service did not report the migration block: %d %s", code, &log)
+		}
+	}
+	before := snapshot(t, root)
+	blocked()
+	if !reflect.DeepEqual(before, snapshot(t, root)) {
+		t.Fatal("blocked startup modified legacy state")
+	}
+	if err := os.Rename(oldInputs, filepath.Join(configDir, "fleetsync")); err != nil {
+		t.Fatal(err)
+	}
+	blocked()
+	if err := os.Rename(oldResults, filepath.Join(resultsDir, "fleetsync")); err != nil {
+		t.Fatal(err)
+	}
+	before = snapshot(t, root)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	done := make(chan int, 1)
+	var log bytes.Buffer
+	go func() { done <- run(ctx, []string{"-config", path}, &log) }()
+	for _, observed := range []<-chan struct{}{polled, uploaded} {
+		select {
+		case <-observed:
+		case <-ctx.Done():
+			t.Error("timed out waiting for polling and report upload after migration")
+		}
+	}
+	cancel()
+	if code := <-done; code != 0 {
+		t.Fatalf("migrated daemon failed: %d %s", code, &log)
+	}
+	if !reflect.DeepEqual(before, snapshot(t, root)) {
+		t.Fatal("304 or report retry changed the migrated layout")
 	}
 }

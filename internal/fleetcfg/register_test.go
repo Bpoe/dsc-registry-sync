@@ -1,4 +1,4 @@
-package registry
+package fleetcfg
 
 import (
 	"context"
@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/config"
 )
 
 func enrollmentConfig(origin string) config.Config {
 	cfg := config.Defaults()
-	cfg.RegistryURL = origin
+	cfg.ServerURL = origin
 	return cfg
 }
 

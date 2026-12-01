@@ -2,7 +2,7 @@
 set -eu
 if [ "$1" = remove ]; then
     if [ -d /run/systemd/system ]; then
-        deb-systemd-invoke stop dscregsyncd.service
+        deb-systemd-invoke stop fleetsyncd.service
     fi
-    deb-systemd-helper disable dscregsyncd.service >/dev/null
+    deb-systemd-helper disable fleetsyncd.service >/dev/null
 fi

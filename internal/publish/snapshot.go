@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
 )
 
 var (
@@ -38,7 +38,7 @@ func (p *Publisher) ResultNames() (names []string, err error) {
 		if !ok {
 			continue
 		}
-		if !registry.ValidName(name) {
+		if !fleetcfg.ValidName(name) {
 			p.log.Warn("ignoring unsafe result scan name")
 			continue
 		}
@@ -50,7 +50,7 @@ func (p *Publisher) ResultNames() (names []string, err error) {
 
 // SnapshotResult pairs exact result bytes with the installed revision under
 // the SAME per-unit gate as publication. HTTP must happen after this returns.
-func (p *Publisher) SnapshotResult(ctx context.Context, name string) (report *registry.Report, err error) {
+func (p *Publisher) SnapshotResult(ctx context.Context, name string) (report *fleetcfg.Report, err error) {
 	err = p.WithUnit(ctx, name, func() error {
 		results, err := openDirectory(p.resultsDir, false)
 		if err != nil {
@@ -60,7 +60,7 @@ func (p *Publisher) SnapshotResult(ctx context.Context, name string) (report *re
 			return ErrNoResult
 		}
 		defer results.close()
-		data, err := results.readStable(name+".json.result.json", registry.MaxResultBytes)
+		data, err := results.readStable(name+".json.result.json", fleetcfg.MaxResultBytes)
 		if err != nil {
 			return err
 		}
@@ -69,7 +69,7 @@ func (p *Publisher) SnapshotResult(ctx context.Context, name string) (report *re
 			return err
 		}
 		if inputs == nil {
-			return registry.ErrInvalidReport
+			return fleetcfg.ErrInvalidReport
 		}
 		defer inputs.close()
 		template, err := inputs.regular(name + ".json")
@@ -77,11 +77,11 @@ func (p *Publisher) SnapshotResult(ctx context.Context, name string) (report *re
 			return err
 		}
 		if template == nil {
-			return registry.ErrInvalidReport
+			return fleetcfg.ErrInvalidReport
 		}
 		revision, err := inputs.readStable("."+name+".revision", 38)
 		if errors.Is(err, ErrNoResult) {
-			return registry.ErrInvalidReport
+			return fleetcfg.ErrInvalidReport
 		}
 		if err != nil {
 			return err
@@ -90,7 +90,7 @@ func (p *Publisher) SnapshotResult(ctx context.Context, name string) (report *re
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		report, err = registry.NewReport(name, value, data)
+		report, err = fleetcfg.NewReport(name, value, data)
 		return err
 	})
 	if err != nil {
@@ -120,7 +120,7 @@ func (d *directory) readStable(name string, limit int64) (data []byte, err error
 		return nil, errChanged
 	}
 	if opened.Size() > limit {
-		return nil, registry.ErrInvalidReport
+		return nil, fleetcfg.ErrInvalidReport
 	}
 	data, err = io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
@@ -138,7 +138,7 @@ func (d *directory) readStable(name string, limit int64) (data []byte, err error
 		return nil, errChanged
 	}
 	if len(data) > int(limit) {
-		return nil, registry.ErrInvalidReport
+		return nil, fleetcfg.ErrInvalidReport
 	}
 	return data, nil
 }

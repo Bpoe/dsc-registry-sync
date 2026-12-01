@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
 	"time"
 
+	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/eventlog"
 )
@@ -23,18 +25,25 @@ func platformRun(args []string) int {
 		defer stop()
 		return boundedRun(ctx, func() int { return run(ctx, args, os.Stderr) }, os.Stderr, shutdownTimeout)
 	}
-	events, err := eventlog.Open("dscregsyncd")
+	events, err := eventlog.Open("fleetsyncd")
 	if err != nil {
 		log.Error("cannot open service event log")
 		return 1
 	}
 	defer events.Close()
 	output := eventWriter{events}
+	serviceLog := slog.New(slog.NewJSONHandler(output, nil))
 	handler := &serviceHandler{
-		run: func(ctx context.Context, ready func()) int { return runReady(ctx, args, output, ready) },
-		log: slog.New(slog.NewJSONHandler(output, nil)), timeout: shutdownTimeout,
+		run: func(ctx context.Context, ready func()) int {
+			if err := checkLegacyService(); err != nil {
+				serviceLog.Error("startup failed", "error", err)
+				return 1
+			}
+			return runReady(ctx, args, output, ready)
+		},
+		log: serviceLog, timeout: shutdownTimeout,
 	}
-	if err := svc.Run("dscregsyncd", handler); err != nil {
+	if err := svc.Run("fleetsyncd", handler); err != nil {
 		handler.log.Error("Windows service dispatcher failed")
 		return 1
 	}
@@ -48,6 +57,18 @@ func (w eventWriter) Write(p []byte) (int, error) {
 		return 0, err
 	}
 	return len(p), nil
+}
+
+func checkLegacyService() error {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services\dscregsyncd`, registry.QUERY_VALUE)
+	if errors.Is(err, registry.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return errors.New("cannot check for the legacy dscregsyncd service")
+	}
+	key.Close()
+	return errors.New("remove the legacy dscregsyncd service registration before starting fleetsyncd")
 }
 
 type serviceHandler struct {

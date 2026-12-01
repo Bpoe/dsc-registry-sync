@@ -13,17 +13,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
 )
 
 func TestCrashHelper(t *testing.T) {
-	if os.Getenv("DSCREGSYNC_CRASH_HELPER") != "1" {
+	if os.Getenv("FLEETSYNC_CRASH_HELPER") != "1" {
 		return
 	}
-	p := New(os.Getenv("DSCREGSYNC_CRASH_CONFIG"), os.Getenv("DSCREGSYNC_CRASH_RESULTS"),
+	p := New(os.Getenv("FLEETSYNC_CRASH_CONFIG"), os.Getenv("FLEETSYNC_CRASH_RESULTS"),
 		slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	p.after = func(name, step string) error {
-		if step == os.Getenv("DSCREGSYNC_CRASH_STEP") {
+		if step == os.Getenv("FLEETSYNC_CRASH_STEP") {
 			os.Exit(23) // Deliberately bypass deferred staging cleanup.
 		}
 		return nil
@@ -43,8 +43,8 @@ func TestAbruptProcessExitRecovery(t *testing.T) {
 			apply(t, p, collection(revision1, []byte(`{"old":true}`)), `"old"`)
 			put(t, p.resultsDir, "docker.json.result.json", "old result")
 			cmd := exec.Command(os.Args[0], "-test.run=^TestCrashHelper$")
-			cmd.Env = append(os.Environ(), "DSCREGSYNC_CRASH_HELPER=1", "DSCREGSYNC_CRASH_STEP="+step,
-				"DSCREGSYNC_CRASH_CONFIG="+p.configDir, "DSCREGSYNC_CRASH_RESULTS="+p.resultsDir)
+			cmd.Env = append(os.Environ(), "FLEETSYNC_CRASH_HELPER=1", "FLEETSYNC_CRASH_STEP="+step,
+				"FLEETSYNC_CRASH_CONFIG="+p.configDir, "FLEETSYNC_CRASH_RESULTS="+p.resultsDir)
 			output, err := cmd.CombinedOutput()
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 23 {
@@ -66,16 +66,16 @@ func TestAbruptProcessExitRecovery(t *testing.T) {
 
 // This child implements only the upstream file handshake, not DSC execution.
 func TestProtectionHelper(t *testing.T) {
-	if os.Getenv("DSCREGSYNC_LOCK_HELPER") != "1" {
+	if os.Getenv("FLEETSYNC_LOCK_HELPER") != "1" {
 		return
 	}
-	path := os.Getenv("DSCREGSYNC_LOCK_INPUT")
+	path := os.Getenv("FLEETSYNC_LOCK_INPUT")
 	file := holdConfiguration(t, path)
 	fmt.Println("protected")
 	if _, err := io.Copy(io.Discard, os.Stdin); err != nil {
 		t.Fatal(err)
 	}
-	result := os.Getenv("DSCREGSYNC_LOCK_RESULT")
+	result := os.Getenv("FLEETSYNC_LOCK_RESULT")
 	if err := os.MkdirAll(filepath.Dir(result), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -92,11 +92,11 @@ func TestProtectedConfigurationAcrossProcesses(t *testing.T) {
 		t.Run(map[bool]string{false: "update", true: "remove"}[remove], func(t *testing.T) {
 			p := newPublisher(t)
 			apply(t, p, collection(revision1, []byte(`{"old":true}`)), `"old"`)
-			path := filepath.Join(p.configDir, "dscregsync", "docker.json")
+			path := filepath.Join(p.configDir, "fleetsync", "docker.json")
 			cmd := exec.Command(os.Args[0], "-test.run=^TestProtectionHelper$")
-			cmd.Env = append(os.Environ(), "DSCREGSYNC_LOCK_HELPER=1",
-				"DSCREGSYNC_LOCK_INPUT="+path,
-				"DSCREGSYNC_LOCK_RESULT="+filepath.Join(p.resultsDir, "dscregsync", "docker.json.result.json"))
+			cmd.Env = append(os.Environ(), "FLEETSYNC_LOCK_HELPER=1",
+				"FLEETSYNC_LOCK_INPUT="+path,
+				"FLEETSYNC_LOCK_RESULT="+filepath.Join(p.resultsDir, "fleetsync", "docker.json.result.json"))
 			stdin, err := cmd.StdinPipe()
 			if err != nil {
 				t.Fatal(err)
@@ -122,7 +122,7 @@ func TestProtectedConfigurationAcrossProcesses(t *testing.T) {
 			}
 			c := collection(revision2, nil)
 			if remove {
-				c = &registry.Collection{Configurations: []registry.Configuration{}}
+				c = &fleetcfg.Collection{Configurations: []fleetcfg.Configuration{}}
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 			err = p.Apply(ctx, c, `"new"`)

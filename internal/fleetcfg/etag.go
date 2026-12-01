@@ -1,10 +1,12 @@
-package registry
+package fleetcfg
 
 import (
 	"errors"
 	"io"
 	"os"
 	"strings"
+
+	"github.com/Bpoe/fleetsync/internal/config"
 )
 
 const maxETagBytes = 4096
@@ -40,14 +42,14 @@ func ReadETag(configDir string) (string, error) {
 		return "", errors.New("cannot open configDir to read machine.etag")
 	}
 	defer root.Close()
-	info, err := root.Lstat("dscregsync")
+	info, err := root.Lstat(config.ManagedDirectory)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return "", errors.New("managed input directory must be a regular directory")
 	}
-	managed, err := root.OpenRoot("dscregsync")
+	managed, err := root.OpenRoot(config.ManagedDirectory)
 	if err != nil {
 		return "", errors.New("cannot open managed input directory")
 	}

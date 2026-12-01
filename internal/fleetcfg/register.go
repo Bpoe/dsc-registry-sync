@@ -1,4 +1,4 @@
-package registry
+package fleetcfg
 
 import (
 	"bytes"
@@ -14,8 +14,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/config"
-	"github.com/Bpoe/dsc-registry-sync/internal/jsondoc"
+	"github.com/Bpoe/fleetsync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/jsondoc"
 )
 
 const MaxRegistrationBytes = 16 << 10
@@ -26,7 +26,7 @@ type Registration struct {
 	APIKey string
 }
 
-// ValidMachineName follows Registry's display-name rules, not configuration stems.
+// ValidMachineName follows Fleet Config's display-name rules, not configuration stems.
 func ValidMachineName(name string) bool {
 	if len(name) == 0 || len(name) > 256 || !utf8.ValidString(name) || strings.TrimSpace(name) != name {
 		return false
@@ -51,12 +51,12 @@ func Register(ctx context.Context, cfg config.Config, name, token string) (Regis
 	if !ValidRegistrationToken(token) {
 		return Registration{}, errors.New("missing or invalid registration token")
 	}
-	client := NewClient(cfg.RegistryURL, "", time.Duration(cfg.RequestTimeoutSeconds)*time.Second)
+	client := NewClient(cfg.ServerURL, "", time.Duration(cfg.RequestTimeoutSeconds)*time.Second)
 	defer client.Close()
 	body, _ := json.Marshal(struct {
 		Name string `json:"name"`
 	}{name})
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.RegistryURL+"/v1/agent/register", bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.ServerURL+"/v1/agent/register", bytes.NewReader(body))
 	if err != nil {
 		return Registration{}, errors.New("cannot construct registration request")
 	}
@@ -74,13 +74,13 @@ func Register(ctx context.Context, cfg config.Config, name, token string) (Regis
 	case res.StatusCode == http.StatusConflict:
 		return Registration{}, errors.New("machine name is already registered (HTTP 409); administrator-assisted recovery may be required")
 	case res.StatusCode >= 300 && res.StatusCode < 400:
-		return Registration{}, errors.New("Registry registration redirect refused")
+		return Registration{}, errors.New("Fleet Config registration redirect refused")
 	case res.StatusCode >= 500:
-		return Registration{}, fmt.Errorf("Registry registration failed (HTTP %d); ask an administrator to check registration before retrying", res.StatusCode)
+		return Registration{}, fmt.Errorf("Fleet Config registration failed (HTTP %d); ask an administrator to check registration before retrying", res.StatusCode)
 	case res.StatusCode != http.StatusCreated:
-		return Registration{}, fmt.Errorf("Registry rejected registration (HTTP %d)", res.StatusCode)
+		return Registration{}, fmt.Errorf("Fleet Config rejected registration (HTTP %d)", res.StatusCode)
 	}
-	invalid := errors.New("invalid or incomplete Registry registration response; the machine may already be registered; administrator-assisted recovery may be required")
+	invalid := errors.New("invalid or incomplete Fleet Config registration response; the machine may already be registered; administrator-assisted recovery may be required")
 	mediaType, params, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" ||
 		params["charset"] != "" && !strings.EqualFold(params["charset"], "utf-8") {

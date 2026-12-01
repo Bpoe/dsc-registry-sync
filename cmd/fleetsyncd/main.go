@@ -13,10 +13,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/config"
-	"github.com/Bpoe/dsc-registry-sync/internal/publish"
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
-	"github.com/Bpoe/dsc-registry-sync/internal/results"
+	"github.com/Bpoe/fleetsync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
+	"github.com/Bpoe/fleetsync/internal/publish"
+	"github.com/Bpoe/fleetsync/internal/results"
 )
 
 var version = "dev"
@@ -40,14 +40,14 @@ func runReady(ctx context.Context, args []string, output io.Writer, ready func()
 		return runRegister(ctx, args[1:], os.Stdin, output, output, terminalToken)
 	}
 	log := slog.New(slog.NewJSONHandler(output, nil))
-	flags := flag.NewFlagSet("dscregsyncd", flag.ContinueOnError)
+	flags := flag.NewFlagSet("fleetsyncd", flag.ContinueOnError)
 	// flag errors echo user input; only help output is safe to print verbatim.
 	flags.SetOutput(io.Discard)
 	path := flags.String("config", config.DefaultPath(), "path to the service JSON configuration")
 	printVersion := flags.Bool("version", false, "print the build version and exit")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(output, "Usage: dscregsyncd [-config path] [-version]\n       dscregsyncd register <machine-name> --server <registry-url> [--config path] [--token-stdin]\n\nregister provisions a new machine using a registration token (no service installation or startup).")
+			fmt.Fprintln(output, "Usage: fleetsyncd [-config path] [-version]\n       fleetsyncd register <machine-name> --server <server-url> [--config path] [--token-stdin]\n\nregister provisions a new machine using a registration token (no service installation or startup).")
 			flags.SetOutput(output)
 			flags.PrintDefaults()
 			return 0
@@ -60,7 +60,7 @@ func runReady(ctx context.Context, args []string, output io.Writer, ready func()
 		return 2
 	}
 	if *printVersion {
-		if _, err := fmt.Fprintf(output, "dscregsyncd %s\n", version); err != nil {
+		if _, err := fmt.Fprintf(output, "fleetsyncd %s\n", version); err != nil {
 			return 1
 		}
 		return 0
@@ -70,17 +70,21 @@ func runReady(ctx context.Context, args []string, output io.Writer, ready func()
 		log.Error("startup failed", "error", err)
 		return 1
 	}
+	if err := config.CheckLegacyLayout(cfg.ConfigDir, cfg.ResultsDir); err != nil {
+		log.Error("startup failed", "error", err)
+		return 1
+	}
 	key, err := config.ReadAPIKey(cfg.APIKeyFile)
 	if err != nil {
 		log.Error("startup failed", "error", err)
 		return 1
 	}
-	etag, err := registry.ReadETag(cfg.ConfigDir)
+	etag, err := fleetcfg.ReadETag(cfg.ConfigDir)
 	if err != nil {
 		log.Error("startup failed", "error", err)
 		return 1
 	}
-	client := registry.NewClient(cfg.RegistryURL, key, time.Duration(cfg.RequestTimeoutSeconds)*time.Second)
+	client := fleetcfg.NewClient(cfg.ServerURL, key, time.Duration(cfg.RequestTimeoutSeconds)*time.Second)
 	defer client.Close()
 	publisher := publish.New(cfg.ConfigDir, cfg.ResultsDir, log)
 	log.Info("daemon started", "mode", "managed-sync", "committed_etag_present", etag != "")
@@ -96,10 +100,10 @@ func runReady(ctx context.Context, args []string, output io.Writer, ready func()
 	return 0
 }
 
-func poll(ctx context.Context, client *registry.Client, publisher *publish.Publisher, etag string, fallback time.Duration,
+func poll(ctx context.Context, client *fleetcfg.Client, publisher *publish.Publisher, etag string, fallback time.Duration,
 	log *slog.Logger, sleep func(context.Context, time.Duration) error,
 ) {
-	schedule := registry.Schedule{Fallback: fallback}
+	schedule := fleetcfg.Schedule{Fallback: fallback}
 	for ctx.Err() == nil {
 		response, err := client.Fetch(ctx, etag)
 		if ctx.Err() != nil {

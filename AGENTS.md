@@ -1,18 +1,18 @@
 # AGENTS.md — Copilot implementation contract
 
-Before editing code, read `README.md`, `docs/design.md`, `docs/protocol.md`, `docs/implementation-plan.md` and the current API contract in [`Bpoe/dsc-registry`](https://github.com/Bpoe/dsc-registry/blob/main/docs/api.md). Consult [`Bpoe/dsc-reconciler`](https://github.com/Bpoe/dsc-reconciler) for actual result envelope, writer paths, and OS-specific lock behavior. If upstream behavior contradicts this design, report it instead of silently inventing a protocol.
+Before editing code, read `README.md`, `docs/design.md`, `docs/protocol.md`, `docs/implementation-plan.md` and the current API contract in [`Bpoe/fleetcfg`](https://github.com/Bpoe/fleetcfg/blob/main/docs/api.md). Consult [`Bpoe/dsc-reconciler`](https://github.com/Bpoe/dsc-reconciler) for actual result envelope, writer paths, and OS-specific lock behavior. If upstream behavior contradicts this design, report it instead of silently inventing a protocol.
 
 ## Project boundaries
 
-- Repository `dsc-registry-sync`; binary/service `dscregsyncd`. `dscregd` is Registry; `dscd` is the independent local DSC reconciler.
+- Repository `fleetsync`; binary/service `fleetsyncd`. `fleetcfgd` is Fleet Config; `dscd` is the independent local DSC reconciler.
 - Go executable, one module, pragmatic small packages. Standard library first; use external packages only where necessary (for example, filesystem event watching or Windows system calls). No generic DI framework, Clean/Onion layers, ORM, message broker or shared library invented prematurely.
 - Do **not** run DSC from this process. No dependency on `dscd` Go internals: integrate via stable files and HTTP.
 - The machine key scopes all synchronization/report API calls. Never provide machine UUID/name as a caller-controlled authorization identity.
 - The one-shot `register` command uses a time-limited Bearer registration token to enroll a new machine and securely provision the service JSON/key files. Token creation, re-registration, credential rotation and service installation/startup remain outside this command. Never accept tokens as CLI arguments or overwrite existing local state.
-- Configuration files are `config.d/dscregsync/{name}.json` with optional `{name}.parameters.json`. Per-unit local revision is `.NAME.revision`. Machine collection cache validator is `config.d/dscregsync/machine.etag`.
-- Use current `POST /v1/agent/reports` contract; Registry stores historical revisions, even after config deletion. The older named report endpoint exists for compatibility but should not drive new design.
-- Do not compare `dscd`'s `inputHash` to Registry content revisions; no persistent hashes, transaction files, backups, upload queues or state databases in v1.
-- The only owner of `config.d/dscregsync/` should be `dscregsyncd`; never edit other configurations under `config.d/`.
+- Configuration files are `config.d/fleetsync/{name}.json` with optional `{name}.parameters.json`. Per-unit local revision is `.NAME.revision`. Machine collection cache validator is `config.d/fleetsync/machine.etag`.
+- Use current `POST /v1/agent/reports` contract; Fleet Config stores reports from older revisions, even after config deletion. The older named report endpoint exists for compatibility but should not drive new design.
+- Do not compare `dscd`'s `inputHash` to Fleet Config content revisions; no persistent hashes, transaction files, backups, upload queues or state databases in v1.
+- The only owner of `config.d/fleetsync/` should be `fleetsyncd`; never edit other configurations under `config.d/`.
 
 ## Critical correctness
 
@@ -27,6 +27,6 @@ Before editing code, read `README.md`, `docs/design.md`, `docs/protocol.md`, `do
 ## Workflow and quality
 
 - Work on **one stage / one PR at a time**. Keep docs and tests updated in each PR. Do not implement deferred features.
-- Unit tests plus mock HTTP-server tests; integration tests against running `dscregd` and `dscd` where appropriate. Linux and Windows runtime tests are both required before declaring v1 ready. A cross-build is not equivalent to Windows runtime validation.
+- Unit tests plus mock HTTP-server tests; integration tests against running `fleetcfgd` and `dscd` where appropriate. Linux and Windows runtime tests are both required before declaring v1 ready. A cross-build is not equivalent to Windows runtime validation.
 - `gofmt`, `go test ./...`, `go vet ./...`, `go test -race ./...` where supported, Linux build and Windows cross-build. CI should check formatting, tests, vet, and builds once Go code exists.
 - Give a concrete summary of changes, validation performed, and unresolved upstream dependencies.

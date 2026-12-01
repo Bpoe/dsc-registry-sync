@@ -15,11 +15,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/jsondoc"
+	"github.com/Bpoe/fleetsync/internal/jsondoc"
 )
 
 type Config struct {
-	RegistryURL           string `json:"registryUrl"`
+	ServerURL             string `json:"serverUrl"`
 	APIKeyFile            string `json:"apiKeyFile"`
 	ConfigDir             string `json:"configDir"`
 	ResultsDir            string `json:"resultsDir"`
@@ -39,7 +39,7 @@ func Defaults() Config {
 		results = filepath.Join(base, "results.d")
 	}
 	return Config{
-		APIKeyFile:            filepath.Join(base, "dscregsyncd.key"),
+		APIKeyFile:            filepath.Join(base, "fleetsyncd.key"),
 		ConfigDir:             filepath.Join(base, "config.d"),
 		ResultsDir:            results,
 		RequestTimeoutSeconds: 30,
@@ -48,7 +48,7 @@ func Defaults() Config {
 }
 
 func DefaultPath() string {
-	return filepath.Join(filepath.Dir(Defaults().APIKeyFile), "dscregsyncd.json")
+	return filepath.Join(filepath.Dir(Defaults().APIKeyFile), "fleetsyncd.json")
 }
 
 func Load(path string) (Config, error) {
@@ -64,14 +64,19 @@ func Load(path string) (Config, error) {
 		return Config{}, errors.New("service configuration must be an object")
 	}
 	cfg := Defaults()
+	var legacyURL json.RawMessage
 	// Match encoding/json's case-insensitive field binding without a separate allowlist.
 	configType := reflect.TypeOf(cfg)
 	for i := range configType.NumField() {
 		name := configType.Field(i).Tag.Get("json")
 		found := false
 		for key, v := range fields {
-			if !strings.EqualFold(key, name) {
+			legacy := name == "serverUrl" && strings.EqualFold(key, "registryUrl")
+			if !legacy && !strings.EqualFold(key, name) {
 				continue
+			}
+			if legacy {
+				legacyURL = v
 			}
 			if found {
 				return Config{}, errors.New("service configuration contains duplicate fields")
@@ -82,7 +87,7 @@ func Load(path string) (Config, error) {
 			found = true
 		}
 	}
-	if json.Unmarshal(data, &cfg) != nil {
+	if json.Unmarshal(data, &cfg) != nil || legacyURL != nil && json.Unmarshal(legacyURL, &cfg.ServerURL) != nil {
 		return Config{}, errors.New("service configuration contains invalid field types")
 	}
 	if err := cfg.Validate(); err != nil {
@@ -91,28 +96,28 @@ func Load(path string) (Config, error) {
 	return cfg, nil
 }
 
-// Validate checks and normalizes configuration, including the Registry origin.
+// Validate checks and normalizes configuration, including the Fleet Config origin.
 func (c *Config) Validate() error {
-	u, err := url.Parse(c.RegistryURL)
+	u, err := url.Parse(c.ServerURL)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" ||
-		u.ForceQuery || u.Fragment != "" || strings.Contains(c.RegistryURL, "#") ||
+		u.ForceQuery || u.Fragment != "" || strings.Contains(c.ServerURL, "#") ||
 		u.Opaque != "" || (u.Path != "" && u.Path != "/") || u.RawPath != "" {
-		return errors.New("registryUrl must be an HTTP or HTTPS origin without credentials, path, query or fragment")
+		return errors.New("serverUrl must be an HTTP or HTTPS origin without credentials, path, query or fragment")
 	}
 	if port := u.Port(); port != "" {
 		n, err := strconv.Atoi(port)
 		if err != nil || n < 1 || n > 65535 {
-			return errors.New("registryUrl contains an invalid port")
+			return errors.New("serverUrl contains an invalid port")
 		}
 	}
 	if strings.HasSuffix(u.Host, ":") {
-		return errors.New("registryUrl contains an empty port")
+		return errors.New("serverUrl contains an empty port")
 	}
 	if u.Scheme != "https" && u.Scheme != "http" {
-		return errors.New("registryUrl requires HTTP or HTTPS")
+		return errors.New("serverUrl requires HTTP or HTTPS")
 	}
 	u.Path = ""
-	c.RegistryURL = u.String()
+	c.ServerURL = u.String()
 	for _, field := range []struct {
 		name  string
 		value *string

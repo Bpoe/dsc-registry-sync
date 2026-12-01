@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/config"
 )
 
 func TestRegisterCLIParsing(t *testing.T) {
@@ -26,7 +26,7 @@ func TestRegisterCLIParsing(t *testing.T) {
 		{"--server", "https://localhost", "foobar"},
 		{"foobar", "--server", "http://localhost"},
 		{"foobar", "--server", "http://192.168.1.10:8080"},
-		{"foobar", "--server", "http://registry.internal"},
+		{"foobar", "--server", "http://fleetcfg.internal"},
 	} {
 		options, err := parseRegister(args)
 		if err != nil || options.name != "foobar" || options.server == "" || options.path == "" {
@@ -183,7 +183,7 @@ func TestRegistrationEndToEndAndPreflight(t *testing.T) {
 				}
 				target := path
 				if scenario == "existing-config" {
-					target = filepath.Join(filepath.Dir(path), "dscregsyncd.key")
+					target = filepath.Join(filepath.Dir(path), "fleetsyncd.key")
 				}
 				if err := os.Remove(target); err != nil {
 					t.Fatal(err)
@@ -197,7 +197,7 @@ func TestRegistrationEndToEndAndPreflight(t *testing.T) {
 				strings.Contains(output.String()+diagnostics.String(), key) {
 				t.Fatal("registration output leaked credentials")
 			}
-			keyPath := filepath.Join(filepath.Dir(path), "dscregsyncd.key")
+			keyPath := filepath.Join(filepath.Dir(path), "fleetsyncd.key")
 			if scenario == "success" {
 				if code != 0 || requests != 1 ||
 					diagnostics.String() != "WARNING: HTTP connections are not encrypted. Registration tokens\nand machine API keys may be exposed in transit.\n\n" {
@@ -208,7 +208,7 @@ func TestRegistrationEndToEndAndPreflight(t *testing.T) {
 					t.Fatal("missing safe registration confirmation")
 				}
 				cfg, err := config.Load(path)
-				if err != nil || cfg.RegistryURL != server.URL || cfg.APIKeyFile != keyPath {
+				if err != nil || cfg.ServerURL != server.URL || cfg.APIKeyFile != keyPath {
 					t.Fatal("generated configuration cannot be loaded by daemon")
 				}
 				if got, err := config.ReadAPIKey(keyPath); err != nil || got != key {
@@ -220,7 +220,7 @@ func TestRegistrationEndToEndAndPreflight(t *testing.T) {
 				}
 				if strings.HasPrefix(scenario, "existing-") {
 					if requests != 0 {
-						t.Fatal("local preflight failure contacted Registry")
+						t.Fatal("local preflight failure contacted Fleet Config")
 					}
 				} else {
 					if requests != 1 {
@@ -301,7 +301,7 @@ func TestRegistrationTransportWarning(t *testing.T) {
 						t.Fatal("registration transport warning or output leaked credentials")
 					}
 					cfg, err := config.Load(path)
-					if err != nil || cfg.RegistryURL != server.URL {
+					if err != nil || cfg.ServerURL != server.URL {
 						t.Fatal("registration did not persist the selected transport")
 					}
 					data, err := os.ReadFile(path)

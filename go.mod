@@ -1,4 +1,4 @@
-module github.com/Bpoe/dsc-registry-sync
+module github.com/Bpoe/fleetsync
 
 go 1.27.0
 

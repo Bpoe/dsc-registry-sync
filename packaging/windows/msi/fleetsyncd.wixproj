@@ -3,7 +3,7 @@
     <AcceptEula>wix7</AcceptEula>
     <InstallerPlatform>x64</InstallerPlatform>
     <OutputType>Package</OutputType>
-    <OutputName>dscregsyncd-$(ProductVersion)-windows-amd64</OutputName>
+    <OutputName>fleetsyncd-$(ProductVersion)-windows-amd64</OutputName>
     <DefineConstants>ProductVersion=$(ProductVersion);BinaryPath=$(BinaryPath)</DefineConstants>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Go PE version supplied by MSI; recovery flag is verified on install. -->

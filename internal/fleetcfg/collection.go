@@ -1,4 +1,4 @@
-package registry
+package fleetcfg
 
 import (
 	"bytes"
@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/jsondoc"
+	"github.com/Bpoe/fleetsync/internal/jsondoc"
 )
 
 const (
@@ -104,7 +104,7 @@ func object(data []byte) bool {
 	return !(format && content)
 }
 
-// ValidName uses Registry's stem grammar and additionally rejects Windows
+// ValidName uses Fleet Config's stem grammar and additionally rejects Windows
 // device names on both platforms so the same collection is safe everywhere.
 func ValidName(name string) bool {
 	if len(name) == 0 || len(name) > 64 || name[len(name)-1] == '.' ||

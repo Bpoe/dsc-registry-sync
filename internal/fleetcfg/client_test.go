@@ -1,4 +1,4 @@
-package registry
+package fleetcfg
 
 import (
 	"context"
@@ -298,7 +298,7 @@ func (f failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 
 func TestTransportErrorPrivacy(t *testing.T) {
 	key := machineKey()
-	client := NewClient("https://registry.example", key, time.Second)
+	client := NewClient("https://fleetcfg.example", key, time.Second)
 	defer client.Close()
 	client.http.Transport = failingTransport{secret: key}
 	_, err := client.Fetch(context.Background(), "")

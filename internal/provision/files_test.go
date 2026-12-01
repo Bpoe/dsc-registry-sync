@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/config"
 )
 
 const testKey = "dscm_testid.testsecret"
@@ -19,10 +19,10 @@ func setup(t *testing.T) (string, config.Config) {
 	if err := privileged(); err != nil {
 		t.Skip("native credential provisioning requires root/elevation; privileged CI runs this coverage")
 	}
-	path := filepath.Join(t.TempDir(), "private", "dscregsyncd.json")
+	path := filepath.Join(t.TempDir(), "private", "fleetsyncd.json")
 	cfg := config.Defaults()
-	cfg.RegistryURL = "https://registry.example"
-	cfg.APIKeyFile = filepath.Join(filepath.Dir(path), "dscregsyncd.key")
+	cfg.ServerURL = "https://fleetcfg.example"
+	cfg.APIKeyFile = filepath.Join(filepath.Dir(path), "fleetsyncd.key")
 	return path, cfg
 }
 
@@ -36,7 +36,7 @@ func assertNoStaging(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".dscregsync-register-") {
+		if strings.HasPrefix(entry.Name(), ".fleetsync-register-") {
 			t.Fatal("attempt left staging files behind")
 		}
 	}
@@ -280,8 +280,8 @@ func TestProvisionPrivilegeRequired(t *testing.T) {
 	}
 	root := t.TempDir()
 	cfg := config.Defaults()
-	cfg.APIKeyFile = filepath.Join(root, "dscregsyncd.key")
-	_, err := Prepare(filepath.Join(root, "dscregsyncd.json"), cfg)
+	cfg.APIKeyFile = filepath.Join(root, "fleetsyncd.key")
+	_, err := Prepare(filepath.Join(root, "fleetsyncd.json"), cfg)
 	if err == nil {
 		t.Fatal("unprivileged provisioning accepted")
 	}

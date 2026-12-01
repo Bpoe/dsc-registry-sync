@@ -1,4 +1,4 @@
-package registry
+package fleetcfg
 
 import (
 	"os"
@@ -37,7 +37,7 @@ func TestReadETag(t *testing.T) {
 		{`"` + strings.Repeat("x", maxETagBytes) + `"`, ""},
 	} {
 		root := t.TempDir()
-		dir := filepath.Join(root, "dscregsync")
+		dir := filepath.Join(root, "fleetsync")
 		if err := os.Mkdir(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -62,14 +62,14 @@ func TestReadETag(t *testing.T) {
 
 func TestReadETagRejectsNonregularEntries(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "dscregsync"), nil, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "fleetsync"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReadETag(root); err == nil {
 		t.Error("accepted file as managed directory")
 	}
 	root = t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "dscregsync", "machine.etag"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "fleetsync", "machine.etag"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReadETag(root); err == nil {
@@ -85,7 +85,7 @@ func TestReadETagRejectsSymlinks(t *testing.T) {
 			if err := os.WriteFile(target, []byte(`"outside"`), 0600); err != nil {
 				t.Fatal(err)
 			}
-			link := filepath.Join(root, "dscregsync")
+			link := filepath.Join(root, "fleetsync")
 			if directory {
 				target = outside
 			} else {

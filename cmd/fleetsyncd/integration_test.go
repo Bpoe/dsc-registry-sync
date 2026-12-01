@@ -20,15 +20,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/config"
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
+	"github.com/Bpoe/fleetsync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
 )
 
 // This is opt-in: it starts real peer executables against a disposable SQLite
 // database and a private resource, never an installed service or production API.
 func TestRealServiceRoundtrip(t *testing.T) {
-	if os.Getenv("DSCREGSYNC_INTEGRATION") != "1" {
-		t.Skip("set DSCREGSYNC_INTEGRATION=1 and DSCREGD_BINARY, DSCD_BINARY, DSC_BINARY")
+	if os.Getenv("FLEETSYNC_INTEGRATION") != "1" {
+		t.Skip("set FLEETSYNC_INTEGRATION=1 and FLEETCFGD_BINARY, DSCD_BINARY, DSC_BINARY")
 	}
 	peer := func(name string) string {
 		path, err := filepath.Abs(os.Getenv(name))
@@ -40,16 +40,16 @@ func TestRealServiceRoundtrip(t *testing.T) {
 		}
 		return path
 	}
-	registryBinary, reconcilerBinary, dscBinary := peer("DSCREGD_BINARY"), peer("DSCD_BINARY"), peer("DSC_BINARY")
+	serverBinary, reconcilerBinary, dscBinary := peer("FLEETCFGD_BINARY"), peer("DSCD_BINARY"), peer("DSC_BINARY")
 	root := t.TempDir()
-	db := filepath.Join(root, "registry.db")
-	bootstrap, err := exec.Command(registryBinary, "bootstrap", "-database-dsn", db).Output()
+	db := filepath.Join(root, "fleetcfg.db")
+	bootstrap, err := exec.Command(serverBinary, "bootstrap", "-database-dsn", db).Output()
 	if err != nil {
-		t.Fatal("real Registry bootstrap failed")
+		t.Fatal("real Fleet Config bootstrap failed")
 	}
 	var admin struct{ Key string }
 	if json.Unmarshal(bootstrap, &admin) != nil || admin.Key == "" {
-		t.Fatal("Registry bootstrap returned no credential")
+		t.Fatal("Fleet Config bootstrap returned no credential")
 	}
 	reports := filepath.Join(root, "reports")
 	mustMkdir(t, reports)
@@ -59,12 +59,12 @@ func TestRealServiceRoundtrip(t *testing.T) {
 	}
 	address := listener.Addr().String()
 	listener.Close()
-	startPeer(t, registryBinary, nil, "-listen", address, "-development-http",
+	startPeer(t, serverBinary, nil, "-listen", address,
 		"-database-dsn", db, "-report-root", reports, "-poll-max-age", "5s")
 	origin := "http://" + address
 	httpClient := &http.Client{Timeout: 5 * time.Second}
 	defer httpClient.CloseIdleConnections()
-	eventually(t, "real Registry readiness", func() bool {
+	eventually(t, "real Fleet Config readiness", func() bool {
 		response, err := httpClient.Get(origin + "/health/ready")
 		if err != nil {
 			return false
@@ -89,7 +89,7 @@ func TestRealServiceRoundtrip(t *testing.T) {
 		request.Header.Set("Content-Type", "application/json")
 		response, err := httpClient.Do(request)
 		if err != nil {
-			t.Fatal("real Registry request failed")
+			t.Fatal("real Fleet Config request failed")
 		}
 		defer response.Body.Close()
 		if response.StatusCode != expected {
@@ -132,14 +132,14 @@ func TestRealServiceRoundtrip(t *testing.T) {
 		api("PUT", machinePath+"/configurations/smoke", admin.Key,
 			map[string]any{"template": template, "parameters": map[string]string{"Output": value}}, status, &desired)
 		if desired.Revision == "" {
-			t.Fatal("Registry omitted content revision")
+			t.Fatal("Fleet Config omitted content revision")
 		}
 		return desired.Revision
 	}
 	first := put("first", 201)
 
 	// The proxy only observes real traffic and delays the first immutable upload.
-	// Responses, authentication and storage still come from the real Registry.
+	// Responses, authentication and storage still come from the real Fleet Config.
 	target, _ := url.Parse(origin)
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.ErrorLog = nil
@@ -182,7 +182,7 @@ func TestRealServiceRoundtrip(t *testing.T) {
 	defer gateway.Close()
 	defer release()
 	cfg := config.Defaults()
-	cfg.RegistryURL = gateway.URL
+	cfg.ServerURL = gateway.URL
 	cfg.ConfigDir, cfg.ResultsDir = filepath.Join(root, "config.d"), filepath.Join(root, "results.d")
 	cfg.APIKeyFile = filepath.Join(root, "machine.key")
 	cfg.RequestTimeoutSeconds = 120
@@ -213,13 +213,13 @@ func TestRealServiceRoundtrip(t *testing.T) {
 		return stop
 	}
 	stopSync := startSync()
-	managed := filepath.Join(cfg.ConfigDir, "dscregsync")
+	managed := filepath.Join(cfg.ConfigDir, "fleetsync")
 	revisionPath := filepath.Join(managed, ".smoke.revision")
 	eventually(t, "initial 200 publication", func() bool { return fileEquals(revisionPath, first) })
 	marker, unblock := filepath.Join(root, "resource-started"), filepath.Join(root, "resource-release")
 	writeJSON(t, unblock, true)
-	env := []string{"DSCREGSYNC_RESOURCE_HELPER=1", "DSCREGSYNC_RESOURCE_MARKER=" + marker,
-		"DSCREGSYNC_RESOURCE_RELEASE=" + unblock, "DSC_RESOURCE_PATH=" + resourceDir}
+	env := []string{"FLEETSYNC_RESOURCE_HELPER=1", "FLEETSYNC_RESOURCE_MARKER=" + marker,
+		"FLEETSYNC_RESOURCE_RELEASE=" + unblock, "DSC_RESOURCE_PATH=" + resourceDir}
 	startDSCD := func() func() {
 		return startPeer(t, reconcilerBinary, env, "-config-dir", cfg.ConfigDir, "-results-dir", cfg.ResultsDir,
 			"-dsc-path", dscBinary, "-interval", "1s", "-execution-timeout", "90s")
@@ -233,7 +233,7 @@ func TestRealServiceRoundtrip(t *testing.T) {
 			return false
 		}
 	})
-	resultPath := filepath.Join(cfg.ResultsDir, "dscregsync", "smoke.json.result.json")
+	resultPath := filepath.Join(cfg.ResultsDir, "fleetsync", "smoke.json.result.json")
 	original, err := os.ReadFile(resultPath)
 	if err != nil {
 		t.Fatal(err)
@@ -244,8 +244,8 @@ func TestRealServiceRoundtrip(t *testing.T) {
 		Outcome       string
 		DSCResult     json.RawMessage
 	}
-	if json.Unmarshal(original, &envelope) != nil || envelope.Configuration != "dscregsync/smoke.json" ||
-		envelope.Parameters != "dscregsync/smoke.parameters.json" || envelope.Outcome != "succeeded" ||
+	if json.Unmarshal(original, &envelope) != nil || envelope.Configuration != "fleetsync/smoke.json" ||
+		envelope.Parameters != "fleetsync/smoke.parameters.json" || envelope.Outcome != "succeeded" ||
 		len(envelope.DSCResult) == 0 || bytes.Equal(envelope.DSCResult, []byte("null")) {
 		t.Fatal("real DSC did not produce the expected successful relative-path envelope")
 	}
@@ -296,9 +296,9 @@ func TestRealServiceRoundtrip(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("historical upload did not complete")
 	}
-	client := registry.NewClient(origin, credential.Key, 5*time.Second)
+	client := fleetcfg.NewClient(origin, credential.Key, 5*time.Second)
 	defer client.Close()
-	report, err := registry.NewReport("smoke", first, original)
+	report, err := fleetcfg.NewReport("smoke", first, original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,32 +306,34 @@ func TestRealServiceRoundtrip(t *testing.T) {
 	if err != nil || response.StatusCode != 200 {
 		t.Fatal("exact historical retry was not deduplicated")
 	}
-	var history struct {
+	var retained struct {
 		Reports []struct {
 			ID                    string
 			ConfigurationRevision string
 		}
 	}
-	api("GET", machinePath+"/reports", admin.Key, nil, 200, &history)
-	if len(history.Reports) != 1 || history.Reports[0].ConfigurationRevision != first {
-		t.Fatal("history contains duplicate or mislabeled execution")
+	api("GET", machinePath+"/reports", admin.Key, nil, 200, &retained)
+	if len(retained.Reports) != 1 || retained.Reports[0].ConfigurationRevision != first {
+		t.Fatal("retained report has the wrong revision or count")
 	}
 	var stored json.RawMessage
-	api("GET", machinePath+"/reports/"+history.Reports[0].ID+"/content", admin.Key, nil, 200, &stored)
+	api("GET", machinePath+"/reports/"+retained.Reports[0].ID+"/content", admin.Key, nil, 200, &stored)
 	if !bytes.Equal(bytes.TrimSpace(original), stored) {
-		t.Fatal("Registry did not preserve exact nested result bytes")
+		t.Fatal("Fleet Config did not preserve exact nested result bytes")
 	}
+	firstID := retained.Reports[0].ID
 	third := put("third", 201)
 	eventually(t, "recreated configuration and report", func() bool {
-		api("GET", machinePath+"/reports", admin.Key, nil, 200, &history)
-		return len(history.Reports) > 1 && history.Reports[0].ConfigurationRevision == third
+		api("GET", machinePath+"/reports", admin.Key, nil, 200, &retained)
+		return len(retained.Reports) == 1 && retained.Reports[0].ConfigurationRevision == third &&
+			retained.Reports[0].ID != firstID
 	})
 	stopDSCD()
 	latest, err := os.ReadFile(resultPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	latestReport, err := registry.NewReport("smoke", third, latest)
+	latestReport, err := fleetcfg.NewReport("smoke", third, latest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,8 +342,11 @@ func TestRealServiceRoundtrip(t *testing.T) {
 	}
 	stopSync()
 	// Account for a final complete execution that arrived during shutdown.
-	api("GET", machinePath+"/reports", admin.Key, nil, 200, &history)
-	count := len(history.Reports)
+	api("GET", machinePath+"/reports", admin.Key, nil, 200, &retained)
+	if len(retained.Reports) != 1 {
+		t.Fatal("expected one retained report before restart")
+	}
+	retainedID := retained.Reports[0].ID
 	before304 := unchanged.Load()
 	beforeDuplicates := duplicates.Load()
 	stopSync = startSync()
@@ -349,21 +354,21 @@ func TestRealServiceRoundtrip(t *testing.T) {
 	eventually(t, "restart scan deduplicates latest result", func() bool {
 		return duplicates.Load() > beforeDuplicates
 	})
-	api("GET", machinePath+"/reports", admin.Key, nil, 200, &history)
-	if len(history.Reports) != count {
-		t.Fatal("unchanged restart snapshot created duplicate history")
+	api("GET", machinePath+"/reports", admin.Key, nil, 200, &retained)
+	if len(retained.Reports) != 1 || retained.Reports[0].ID != retainedID {
+		t.Fatal("unchanged restart snapshot replaced the retained report")
 	}
-	// A second execution after restarting dscd must remain a distinct history entry.
+	// A distinct execution after restarting dscd replaces the retained report.
 	startDSCD()
 	eventually(t, "reconciler restart produces a distinct report", func() bool {
-		api("GET", machinePath+"/reports", admin.Key, nil, 200, &history)
-		return len(history.Reports) > count
+		api("GET", machinePath+"/reports", admin.Key, nil, 200, &retained)
+		return len(retained.Reports) == 1 && retained.Reports[0].ID != retainedID && retained.Reports[0].ConfigurationRevision == third
 	})
 	stopSync()
 }
 
 func TestDSCResourceHelper(t *testing.T) {
-	if os.Getenv("DSCREGSYNC_RESOURCE_HELPER") != "1" {
+	if os.Getenv("FLEETSYNC_RESOURCE_HELPER") != "1" {
 		t.Skip("subprocess resource helper")
 	}
 	for _, arg := range os.Args {
@@ -372,11 +377,11 @@ func TestDSCResourceHelper(t *testing.T) {
 			os.Exit(0)
 		}
 	}
-	if err := os.WriteFile(os.Getenv("DSCREGSYNC_RESOURCE_MARKER"), []byte("started"), 0600); err != nil {
+	if err := os.WriteFile(os.Getenv("FLEETSYNC_RESOURCE_MARKER"), []byte("started"), 0600); err != nil {
 		os.Exit(1)
 	}
 	for deadline := time.Now().Add(60 * time.Second); ; {
-		if _, err := os.Stat(os.Getenv("DSCREGSYNC_RESOURCE_RELEASE")); err == nil {
+		if _, err := os.Stat(os.Getenv("FLEETSYNC_RESOURCE_RELEASE")); err == nil {
 			break
 		}
 		if time.Now().After(deadline) {

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "configuration": "dscregsync/docker.json",
+  "configuration": "fleetsync/docker.json",
   "operation": "test",
-  "parameters": "dscregsync/docker.parameters.json",
+  "parameters": "fleetsync/docker.parameters.json",
   "inputHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "startedAt": "2026-10-18T12:00:00Z",
   "finishedAt": "2026-10-18T12:00:00.005Z",

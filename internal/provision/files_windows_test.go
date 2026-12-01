@@ -16,7 +16,7 @@ func replacementBlocked(err error) bool {
 
 func TestWindowsRejectsCaseInsensitiveKeyAlias(t *testing.T) {
 	path, cfg := setup(t)
-	path = filepath.Join(filepath.Dir(path), "DSCREGSYNCD.KEY")
+	path = filepath.Join(filepath.Dir(path), "FLEETSYNCD.KEY")
 	if _, err := Prepare(path, cfg); err == nil {
 		t.Fatal("configuration aliases credential destination")
 	}

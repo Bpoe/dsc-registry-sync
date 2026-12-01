@@ -1,33 +1,34 @@
-name: dscregsyncd
+name: fleetsyncd
 arch: ${GOARCH}
 platform: linux
 version: ${VERSION}
 maintainer: Bpoe <Bpoe@users.noreply.github.com>
-description: Machine-scoped DSC Registry synchronization daemon
-homepage: https://github.com/Bpoe/dsc-registry-sync
+description: Machine-scoped Fleet Config synchronization daemon
+homepage: https://github.com/Bpoe/fleetsync
 license: MIT
+conflicts: [dscregsyncd]
 contents:
   - src: ${BINARY_PATH}
-    dst: /usr/bin/dscregsyncd
+    dst: /usr/bin/fleetsyncd
     expand: true
     file_info:
       mode: 0755
       owner: root
       group: root
-  - src: packaging/systemd/dscregsyncd.service
-    dst: /usr/lib/systemd/system/dscregsyncd.service
+  - src: packaging/systemd/fleetsyncd.service
+    dst: /usr/lib/systemd/system/fleetsyncd.service
     file_info:
       mode: 0644
       owner: root
       group: root
-  - src: examples/dscregsyncd.json
-    dst: /usr/share/doc/dscregsyncd/dscregsyncd.example.json
+  - src: examples/fleetsyncd.json
+    dst: /usr/share/doc/fleetsyncd/fleetsyncd.example.json
     file_info:
       mode: 0644
       owner: root
       group: root
   - src: LICENSE
-    dst: /usr/share/licenses/dscregsyncd/LICENSE
+    dst: /usr/share/licenses/fleetsyncd/LICENSE
     file_info:
       mode: 0644
       owner: root

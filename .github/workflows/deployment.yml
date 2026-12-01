@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v0.0.1' }}
+  VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v0.0.5' }}
 
 jobs:
   checks:
@@ -27,11 +27,30 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Resolve the server repository and revision
+        id: server
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_REF: ${{ vars.FLEETCFG_CI_REF }}
+        run: |
+          # GitHub keeps the numeric ID through the repository rename.
+          server=$(gh api repositories/1424667605 --jq .full_name)
+          if [[ -z "$SERVER_REF" && "$server" == */dsc-registry ]]; then
+            if gh api "repos/$server/branches/rename%2Ffleet-config" --silent; then
+              SERVER_REF=rename/fleet-config
+            fi
+          fi
+          ref=${SERVER_REF:-main}
+          encoded=$(jq -rn --arg ref "$ref" '$ref | @uri')
+          commit=$(gh api "repos/$server/commits/$encoded" --jq .sha)
+          echo "repository=$server" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          repository: Bpoe/dsc-registry
-          ref: 5a4ddb543afc103de3ad933922ed5f603f3ff656
-          path: upstream/registry
+          repository: ${{ steps.server.outputs.repository }}
+          ref: ${{ steps.server.outputs.commit }}
+          path: upstream/fleetcfg
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -47,11 +66,12 @@ jobs:
         shell: pwsh
         run: |
           $suffix = if ($IsWindows) { '.exe' } else { '' }
-          go -C upstream/registry build -o "$env:RUNNER_TEMP/dscregd$suffix" ./cmd/dscregd
-          if ($LASTEXITCODE -ne 0) { throw 'Registry build failed' }
+          $command = if (Test-Path upstream/fleetcfg/cmd/fleetcfgd) { 'fleetcfgd' } else { 'dscregd' }
+          go -C upstream/fleetcfg build -o "$env:RUNNER_TEMP/fleetcfgd$suffix" "./cmd/$command"
+          if ($LASTEXITCODE -ne 0) { throw 'Fleet Config build failed' }
           go -C upstream/reconciler build -o "$env:RUNNER_TEMP/dscd$suffix" ./cmd/dscd
           if ($LASTEXITCODE -ne 0) { throw 'Reconciler build failed' }
-          "DSCREGD_BINARY=$env:RUNNER_TEMP/dscregd$suffix" >> $env:GITHUB_ENV
+          "FLEETCFGD_BINARY=$env:RUNNER_TEMP/fleetcfgd$suffix" >> $env:GITHUB_ENV
           "DSCD_BINARY=$env:RUNNER_TEMP/dscd$suffix" >> $env:GITHUB_ENV
       - name: Obtain verified DSC runtime
         shell: pwsh
@@ -78,8 +98,8 @@ jobs:
           }
       - name: Native locking and complete history roundtrip
         env:
-          DSCREGSYNC_INTEGRATION: '1'
-        run: go test -race ./cmd/dscregsyncd -run '^TestRealServiceRoundtrip$' -count=1 -timeout 5m -v
+          FLEETSYNC_INTEGRATION: '1'
+        run: go test -race ./cmd/fleetsyncd -run '^TestRealServiceRoundtrip$' -count=1 -timeout 5m -v
 
   packages:
     name: Packages (${{ matrix.os }}, ${{ matrix.arch }})
@@ -103,15 +123,33 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - uses: actions/checkout@v4
+        if: runner.os == 'Windows'
+        with:
+          ref: 94cdee1c41f56ae35f9f318a361ab74495df7ce5
+          path: legacy-sync
+          persist-credentials: false
+      - name: Build the legacy MSI for migration testing
+        if: runner.os == 'Windows'
+        working-directory: legacy-sync
+        shell: pwsh
+        run: .\packaging\windows\build.ps1 -Version v0.0.4 -OutputDirectory "$env:RUNNER_TEMP\legacy-sync"
       - name: Windows packages
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          .\packaging\windows\build.ps1 -Version v0.0.0 -OutputDirectory "$env:RUNNER_TEMP\baseline"
           .\packaging\windows\build.ps1 -Version $env:VERSION -OutputDirectory dist
           $version = $env:VERSION.Substring(1)
-          $arguments = @{ MsiPath = "$env:RUNNER_TEMP\baseline\dscregsyncd-0.0.0-windows-amd64.msi"; Disposable = $true }
-          if ($version -ne '0.0.0') { $arguments.UpgradeMsiPath = "$PWD\dist\dscregsyncd-$version-windows-amd64.msi" }
+          $arguments = @{
+            MsiPath = "$PWD\dist\fleetsyncd-$version-windows-amd64.msi"
+            LegacyMsiPath = "$env:RUNNER_TEMP\legacy-sync\dscregsyncd-0.0.4-windows-amd64.msi"
+            Disposable = $true
+          }
+          if ($version -ne '0.0.5') {
+            .\packaging\windows\build.ps1 -Version v0.0.5 -OutputDirectory "$env:RUNNER_TEMP\baseline"
+            $arguments.UpgradeMsiPath = $arguments.MsiPath
+            $arguments.MsiPath = "$env:RUNNER_TEMP\baseline\fleetsyncd-0.0.5-windows-amd64.msi"
+          }
           .\packaging\windows\test-install.ps1 @arguments
       - name: Linux packages
         if: runner.os == 'Linux'
@@ -135,24 +173,26 @@ jobs:
             [[ "$(rpm -qp --queryformat '%{ARCH}' "${rpms[0]}")" == "$RPM_ARCH" ]]
             dpkg-deb --field "${debs[0]}" Depends | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -Fx 'dscd (>= 0.0.7)'
             rpm -qp --requires "${rpms[0]}" | grep -Fx 'dscd >= 0.0.7'
+            test "$(dpkg-deb --field "${debs[0]}" Conflicts)" = dscregsyncd
+            rpm -qp --conflicts "${rpms[0]}" | grep -Fx dscregsyncd
           done
-          # These lifecycle checks exercise only dscregsyncd; real dscd runs in roundtrip.
+          # These lifecycle checks exercise only fleetsyncd; real dscd runs in roundtrip.
           mkdir -p "$RUNNER_TEMP/dependencies"
           for format in deb rpm; do
             nfpm package --config packaging/linux/testdata/dscd.yaml --packager "$format" --target "$RUNNER_TEMP/dependencies/"
           done
           sudo dpkg --install "$RUNNER_TEMP/dependencies/dscd_0.0.7_${GOARCH}.deb"
-          args=("$RUNNER_TEMP/baseline/dscregsyncd_0.0.0_${GOARCH}.deb")
-          if [[ "$version" != 0.0.0 ]]; then args+=("$PWD/dist/dscregsyncd_${version}_${GOARCH}.deb"); fi
-          sudo env DSCREGSYNC_DISPOSABLE=1 bash packaging/linux/test-install.sh "${args[@]}"
-          docker run --rm -e DSCREGSYNC_DISPOSABLE=1 -e VERSION -e RPM_ARCH \
+          args=("$RUNNER_TEMP/baseline/fleetsyncd_0.0.0_${GOARCH}.deb")
+          if [[ "$version" != 0.0.0 ]]; then args+=("$PWD/dist/fleetsyncd_${version}_${GOARCH}.deb"); fi
+          sudo env FLEETSYNC_DISPOSABLE=1 bash packaging/linux/test-install.sh "${args[@]}"
+          docker run --rm -e FLEETSYNC_DISPOSABLE=1 -e VERSION -e RPM_ARCH \
             -v "$PWD/dist:/packages:ro" -v "$RUNNER_TEMP/baseline:/baseline:ro" \
             -v "$RUNNER_TEMP/dependencies:/dependencies:ro" \
             -v "$PWD/packaging/linux:/tests:ro" fedora:43 bash -euc '
               dnf install -y systemd
               rpm -i "/dependencies/dscd-0.0.7-1.${RPM_ARCH}.rpm"
-              args=("/baseline/dscregsyncd-0.0.0-1.${RPM_ARCH}.rpm")
-              if [[ "${VERSION#v}" != 0.0.0 ]]; then args+=("/packages/dscregsyncd-${VERSION#v}-1.${RPM_ARCH}.rpm"); fi
+              args=("/baseline/fleetsyncd-0.0.0-1.${RPM_ARCH}.rpm")
+              if [[ "${VERSION#v}" != 0.0.0 ]]; then args+=("/packages/fleetsyncd-${VERSION#v}-1.${RPM_ARCH}.rpm"); fi
               bash /tests/test-install.sh "${args[@]}"
             '
       - name: Checksums
@@ -169,7 +209,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.repository == 'Bpoe/fleetsync' && startsWith(github.ref, 'refs/tags/v')
     needs: [checks, roundtrip, packages]
     runs-on: ubuntu-latest
     permissions:
@@ -187,4 +227,4 @@ jobs:
         run: |
           cat artifacts/packages-*/SHA256SUMS > artifacts/SHA256SUMS
           gh release create "$VERSION" artifacts/packages-Linux-*/*.deb artifacts/packages-Linux-*/*.rpm \
-            artifacts/packages-Windows-*/*.msi artifacts/SHA256SUMS --verify-tag --generate-notes --draft
+            artifacts/packages-Windows-*/*.msi artifacts/SHA256SUMS --verify-tag --generate-notes --draft --title "Fleet Config Sync $VERSION"

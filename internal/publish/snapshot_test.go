@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
-	"github.com/Bpoe/dsc-registry-sync/internal/testutil"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
+	"github.com/Bpoe/fleetsync/internal/testutil"
 )
 
 func TestSnapshotRevisionAndAbsence(t *testing.T) {
@@ -26,7 +26,7 @@ func TestSnapshotRevisionAndAbsence(t *testing.T) {
 	data := "{ \"schemaVersion\": 1, \"private\": \"<>&\" }\n"
 	put(t, p.resultsDir, "docker.json.result.json", data)
 	report, err := p.SnapshotResult(ctx, "docker")
-	want, _ := registry.NewReport("docker", revision1, []byte(data))
+	want, _ := fleetcfg.NewReport("docker", revision1, []byte(data))
 	if err != nil || report.ID() != want.ID() || report.Revision() != revision1 {
 		t.Fatalf("snapshot did not preserve bytes/revision: %v", err)
 	}
@@ -40,14 +40,14 @@ func TestSnapshotRevisionAndAbsence(t *testing.T) {
 	put(t, p.resultsDir, "docker.json.result.json", data)
 	for _, revision := range []string{"", "not-a-revision", revision2 + "\nextra"} {
 		put(t, p.configDir, ".docker.revision", revision)
-		if _, err := p.SnapshotResult(ctx, "docker"); !errors.Is(err, registry.ErrInvalidReport) {
+		if _, err := p.SnapshotResult(ctx, "docker"); !errors.Is(err, fleetcfg.ErrInvalidReport) {
 			t.Fatal("unknown revision was accepted")
 		}
 	}
-	if err := os.Remove(filepath.Join(p.configDir, "dscregsync", ".docker.revision")); err != nil {
+	if err := os.Remove(filepath.Join(p.configDir, "fleetsync", ".docker.revision")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.SnapshotResult(ctx, "docker"); !errors.Is(err, registry.ErrInvalidReport) {
+	if _, err := p.SnapshotResult(ctx, "docker"); !errors.Is(err, fleetcfg.ErrInvalidReport) {
 		t.Fatal("missing revision was accepted")
 	}
 }
@@ -92,9 +92,9 @@ func TestSnapshotConfinedRegularFiles(t *testing.T) {
 			if err := os.WriteFile(outside, []byte("{}"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			path := filepath.Join(p.resultsDir, "dscregsync", "docker.json.result.json")
+			path := filepath.Join(p.resultsDir, "fleetsync", "docker.json.result.json")
 			if target == "revision" {
-				path = filepath.Join(p.configDir, "dscregsync", ".docker.revision")
+				path = filepath.Join(p.configDir, "fleetsync", ".docker.revision")
 			} else if target == "directory" {
 				if err := os.Remove(path); err != nil {
 					t.Fatal(err)
@@ -129,9 +129,9 @@ func TestSnapshotConfinedRegularFiles(t *testing.T) {
 func TestSnapshotValidationAndScan(t *testing.T) {
 	p := newPublisher(t)
 	apply(t, p, collection(revision1, nil), `"one"`)
-	for _, data := range []string{`{"unfinished":`, "[]", "null", `{"x":1,"x":2}`, strings.Repeat(" ", registry.MaxResultBytes+1)} {
+	for _, data := range []string{`{"unfinished":`, "[]", "null", `{"x":1,"x":2}`, strings.Repeat(" ", fleetcfg.MaxResultBytes+1)} {
 		put(t, p.resultsDir, "docker.json.result.json", data)
-		if _, err := p.SnapshotResult(context.Background(), "docker"); !errors.Is(err, registry.ErrInvalidReport) {
+		if _, err := p.SnapshotResult(context.Background(), "docker"); !errors.Is(err, fleetcfg.ErrInvalidReport) {
 			t.Fatal("invalid/oversize result was accepted")
 		}
 	}
@@ -174,7 +174,7 @@ func TestResultNamesPreservesFilesystemErrors(t *testing.T) {
 			if err := os.Mkdir(path, 0700); err != nil {
 				t.Fatal(err)
 			}
-			path = filepath.Join(path, "dscregsync")
+			path = filepath.Join(path, "fleetsync")
 		}
 		if err := os.WriteFile(path, []byte("private-result"), 0600); err != nil {
 			t.Fatal(err)
@@ -194,7 +194,7 @@ func TestStableFileChecksReplacementAndInPlaceChange(t *testing.T) {
 	}
 
 	defer dir.close()
-	path := filepath.Join(p.resultsDir, "dscregsync", "docker.json.result.json")
+	path := filepath.Join(p.resultsDir, "fleetsync", "docker.json.result.json")
 	opened, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
@@ -204,7 +204,7 @@ func TestStableFileChecksReplacementAndInPlaceChange(t *testing.T) {
 		t.Fatal("stable identity/size check failed")
 	}
 	put(t, p.resultsDir, "replacement", "{}")
-	if err := testutil.ReplaceResult(filepath.Join(p.resultsDir, "dscregsync", "replacement"), path); err != nil {
+	if err := testutil.ReplaceResult(filepath.Join(p.resultsDir, "fleetsync", "replacement"), path); err != nil {
 		t.Fatal(err)
 	}
 	replaced, err := os.Stat(path)
@@ -225,13 +225,13 @@ func TestConcurrentAtomicResultSnapshots(t *testing.T) {
 		`{"payload":"` + strings.Repeat("b", 64<<10) + `"}`}
 	allowed := make(map[string]bool)
 	for _, value := range data {
-		report, _ := registry.NewReport("docker", revision1, []byte(value))
+		report, _ := fleetcfg.NewReport("docker", revision1, []byte(value))
 		allowed[report.ID()] = true
 	}
 	put(t, p.resultsDir, "docker.json.result.json", data[0])
 	done := make(chan error, 1)
 	go func() {
-		dir := filepath.Join(p.resultsDir, "dscregsync")
+		dir := filepath.Join(p.resultsDir, "fleetsync")
 		for i := range 50 {
 			temp := filepath.Join(dir, ".dscd-temp")
 			if err := os.WriteFile(temp, []byte(data[i%2]), 0600); err != nil {

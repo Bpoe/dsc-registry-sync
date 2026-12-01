@@ -1,5 +1,5 @@
-// Package registry implements the machine-scoped Registry client.
-package registry
+// Package fleetcfg implements the machine-scoped Fleet Config client.
+package fleetcfg
 
 import (
 	"context"
@@ -53,7 +53,7 @@ func (c *Client) Fetch(ctx context.Context, committedETag string) (Response, err
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.endpoint, nil)
 	if err != nil {
-		return Response{}, errors.New("cannot construct Registry request")
+		return Response{}, errors.New("cannot construct Fleet Config request")
 	}
 	request.Header.Set("Authorization", "ApiKey "+c.key)
 	request.Header.Set("Accept", "application/json")
@@ -75,19 +75,19 @@ func (c *Client) Fetch(ctx context.Context, committedETag string) (Response, err
 		return response, nil
 	case http.StatusOK:
 		if len(res.Header.Values("ETag")) != 1 || !validETag(res.Header.Get("ETag")) {
-			return response, errors.New("Registry response has no valid single ETag")
+			return response, errors.New("Fleet Config response has no valid single ETag")
 		}
 		mediaType, params, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
 		if err != nil || mediaType != "application/json" ||
 			params["charset"] != "" && !strings.EqualFold(params["charset"], "utf-8") {
-			return response, errors.New("Registry response must be UTF-8 application/json")
+			return response, errors.New("Fleet Config response must be UTF-8 application/json")
 		}
 		body, err := io.ReadAll(io.LimitReader(res.Body, MaxCollectionBytes+1))
 		if err != nil {
 			if ctx.Err() != nil {
 				return response, ctx.Err()
 			}
-			return response, errors.New("cannot read complete Registry response")
+			return response, errors.New("cannot read complete Fleet Config response")
 		}
 		collection, err := decodeCollection(body)
 		if err != nil {
@@ -97,7 +97,7 @@ func (c *Client) Fetch(ctx context.Context, committedETag string) (Response, err
 		response.Collection = collection
 		return response, nil
 	default:
-		return response, fmt.Errorf("Registry returned HTTP %d", res.StatusCode)
+		return response, fmt.Errorf("Fleet Config returned HTTP %d", res.StatusCode)
 	}
 }
 
@@ -111,7 +111,7 @@ func (c *Client) do(request *http.Request) (*http.Response, error) {
 		return nil, request.Context().Err()
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, errors.New("Registry request timed out")
+		return nil, errors.New("Fleet Config request timed out")
 	}
-	return nil, errors.New("Registry transport failed (check connectivity and TLS trust)")
+	return nil, errors.New("Fleet Config transport failed (check connectivity and TLS trust)")
 }

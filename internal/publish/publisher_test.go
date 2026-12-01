@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
 )
 
 const revision1 = "11111111-1111-4111-8111-111111111111"
@@ -28,15 +28,15 @@ func newPublisher(t *testing.T) *Publisher {
 		slog.New(slog.NewJSONHandler(io.Discard, nil)))
 }
 
-func collection(revision string, parameters []byte) *registry.Collection {
-	return &registry.Collection{Configurations: []registry.Configuration{{
+func collection(revision string, parameters []byte) *fleetcfg.Collection {
+	return &fleetcfg.Collection{Configurations: []fleetcfg.Configuration{{
 		Name: "docker", Revision: revision,
 		Template:   []byte(`{ "resources": [], "large": 123456789012345678901234567890, "tiny": 1e-9999 }`),
 		Parameters: parameters,
 	}}}
 }
 
-func apply(t *testing.T, p *Publisher, c *registry.Collection, tag string) {
+func apply(t *testing.T, p *Publisher, c *fleetcfg.Collection, tag string) {
 	t.Helper()
 	if err := p.Apply(context.Background(), c, tag); err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func apply(t *testing.T, p *Publisher, c *registry.Collection, tag string) {
 
 func put(t *testing.T, root, name, content string) {
 	t.Helper()
-	path := filepath.Join(root, "dscregsync", name)
+	path := filepath.Join(root, "fleetsync", name)
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func put(t *testing.T, root, name, content string) {
 
 func contents(t *testing.T, root, name string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(root, "dscregsync", name))
+	data, err := os.ReadFile(filepath.Join(root, "fleetsync", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,14 +65,14 @@ func contents(t *testing.T, root, name string) string {
 
 func absent(t *testing.T, root, name string) {
 	t.Helper()
-	if _, err := os.Lstat(filepath.Join(root, "dscregsync", name)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(root, "fleetsync", name)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("%s remains or is inaccessible: %v", name, err)
 	}
 }
 
 func tagIs(t *testing.T, p *Publisher, tag string) {
 	t.Helper()
-	got, err := registry.ReadETag(p.configDir)
+	got, err := fleetcfg.ReadETag(p.configDir)
 	if err != nil || got != tag {
 		t.Fatalf("committed validator = %q, %v; want %q", got, err, tag)
 	}
@@ -81,7 +81,7 @@ func tagIs(t *testing.T, p *Publisher, tag string) {
 func files(t *testing.T, root string) map[string]string {
 	t.Helper()
 	result := make(map[string]string)
-	entries, err := os.ReadDir(filepath.Join(root, "dscregsync"))
+	entries, err := os.ReadDir(filepath.Join(root, "fleetsync"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestApplyLifecycle(t *testing.T) {
 	apply(t, p, collection(revision2, []byte(`null`)), `"null-parameters"`)
 	absent(t, p.configDir, "docker.parameters.json")
 	put(t, p.resultsDir, "docker.json.result.json", "completed result")
-	apply(t, p, &registry.Collection{Configurations: []registry.Configuration{}}, `"empty"`)
+	apply(t, p, &fleetcfg.Collection{Configurations: []fleetcfg.Configuration{}}, `"empty"`)
 	if got := files(t, p.configDir); !reflect.DeepEqual(got, map[string]string{"machine.etag": `"empty"`}) {
 		t.Fatalf("authoritative removal left inputs: %v", got)
 	}
@@ -157,7 +157,7 @@ func TestMissingFilesAndSidecarPresenceForceRetry(t *testing.T) {
 			p := newPublisher(t)
 			c := collection(revision1, []byte(`{}`))
 			apply(t, p, c, `"one"`)
-			if err := os.Remove(filepath.Join(p.configDir, "dscregsync", missing)); err != nil {
+			if err := os.Remove(filepath.Join(p.configDir, "fleetsync", missing)); err != nil {
 				t.Fatal(err)
 			}
 			put(t, p.resultsDir, "docker.json.result.json", "old result")
@@ -184,7 +184,7 @@ func TestRetryKeepsAlreadyPublishedUnitsAndResults(t *testing.T) {
 	p := newPublisher(t)
 	apply(t, p, collection(revision1, nil), `"old"`)
 	c := collection(revision2, nil)
-	c.Configurations = append(c.Configurations, registry.Configuration{
+	c.Configurations = append(c.Configurations, fleetcfg.Configuration{
 		Name: "second", Revision: revision2, Template: []byte(`{}`),
 	})
 	p.after = func(name, step string) error {
@@ -229,7 +229,7 @@ func TestInterruptionAndRestartAtEveryPublicationBoundary(t *testing.T) {
 					oldTag = `"old"`
 				}
 				c := collection(revision2, []byte(`{"new":true}`))
-				c.Configurations = append(c.Configurations, registry.Configuration{
+				c.Configurations = append(c.Configurations, fleetcfg.Configuration{
 					Name: "second", Revision: revision2, Template: []byte(`{}`),
 				})
 				injected := errors.New("injected interruption")
@@ -271,7 +271,7 @@ func TestInterruptedRemovalAndOrphanRecovery(t *testing.T) {
 				}
 				return nil
 			}
-			empty := &registry.Collection{Configurations: []registry.Configuration{}}
+			empty := &fleetcfg.Collection{Configurations: []fleetcfg.Configuration{}}
 			if err := p.Apply(context.Background(), empty, `"empty"`); err == nil {
 				t.Fatal("expected interruption")
 			}
@@ -290,7 +290,7 @@ func TestInterruptedRemovalAndOrphanRecovery(t *testing.T) {
 	put(t, p.configDir, tempPrefix+rand.Text()+".tmp", "abandoned staging")
 	put(t, p.resultsDir, "result-only.json.result.json", "{}")
 	put(t, p.resultsDir, ".dscd-in-progress", "not owned by sync")
-	apply(t, p, &registry.Collection{Configurations: []registry.Configuration{}}, `"empty"`)
+	apply(t, p, &fleetcfg.Collection{Configurations: []fleetcfg.Configuration{}}, `"empty"`)
 	if len(files(t, p.configDir)) != 1 || len(files(t, p.resultsDir)) != 1 {
 		t.Fatal("orphan cleanup incorrect")
 	}
@@ -329,7 +329,7 @@ func TestPublicationOrderAndLateResultDirectory(t *testing.T) {
 }
 
 func TestFullCollectionValidationPrecedesMutation(t *testing.T) {
-	for _, bad := range []registry.Configuration{
+	for _, bad := range []fleetcfg.Configuration{
 		{Name: "../outside", Revision: revision1, Template: []byte(`{}`)},
 		{Name: "con", Revision: revision1, Template: []byte(`{}`)},
 		{Name: "safe", Revision: "not-a-revision", Template: []byte(`{}`)},
@@ -348,7 +348,7 @@ func TestFullCollectionValidationPrecedesMutation(t *testing.T) {
 		}
 	}
 	p := newPublisher(t)
-	for _, c := range []*registry.Collection{nil, {}} {
+	for _, c := range []*fleetcfg.Collection{nil, {}} {
 		if err := p.Apply(context.Background(), c, `"new"`); err == nil {
 			t.Fatal("missing collection accepted as authoritative empty")
 		}
@@ -373,7 +373,7 @@ func TestNonregularFilesAndSymlinksAreRejected(t *testing.T) {
 	for _, name := range []string{"docker.json", "docker.parameters.json", ".docker.revision", "machine.etag"} {
 		t.Run("directory/"+name, func(t *testing.T) {
 			p := newPublisher(t)
-			path := filepath.Join(p.configDir, "dscregsync", name)
+			path := filepath.Join(p.configDir, "fleetsync", name)
 			if err := os.MkdirAll(path, 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -394,7 +394,7 @@ func TestNonregularFilesAndSymlinksAreRejected(t *testing.T) {
 			if err := os.MkdirAll(p.configDir, 0700); err != nil {
 				t.Fatal(err)
 			}
-			link := filepath.Join(p.configDir, "dscregsync")
+			link := filepath.Join(p.configDir, "fleetsync")
 			destination := outside
 			switch target {
 			case "input-directory":
@@ -402,12 +402,12 @@ func TestNonregularFilesAndSymlinksAreRejected(t *testing.T) {
 				if err := os.MkdirAll(p.resultsDir, 0700); err != nil {
 					t.Fatal(err)
 				}
-				link = filepath.Join(p.resultsDir, "dscregsync")
+				link = filepath.Join(p.resultsDir, "fleetsync")
 			case "result":
-				if err := os.MkdirAll(filepath.Join(p.resultsDir, "dscregsync"), 0700); err != nil {
+				if err := os.MkdirAll(filepath.Join(p.resultsDir, "fleetsync"), 0700); err != nil {
 					t.Fatal(err)
 				}
-				link = filepath.Join(p.resultsDir, "dscregsync", "docker.json.result.json")
+				link = filepath.Join(p.resultsDir, "fleetsync", "docker.json.result.json")
 				destination = victim
 			default:
 				if err := os.Mkdir(link, 0700); err != nil {
@@ -440,7 +440,7 @@ func TestDirectoryReplacementBeforePublication(t *testing.T) {
 		if step != "stage-revision" {
 			return nil
 		}
-		path := filepath.Join(p.configDir, "dscregsync")
+		path := filepath.Join(p.configDir, "fleetsync")
 		if err := os.Rename(path, filepath.Join(p.configDir, "displaced")); err != nil {
 			return err
 		}
@@ -449,7 +449,7 @@ func TestDirectoryReplacementBeforePublication(t *testing.T) {
 	if err := p.Apply(context.Background(), collection(revision2, nil), `"new"`); err == nil {
 		t.Fatal("continued writing after directory replacement")
 	}
-	entries, err := os.ReadDir(filepath.Join(p.configDir, "dscregsync"))
+	entries, err := os.ReadDir(filepath.Join(p.configDir, "fleetsync"))
 	if err != nil || len(entries) != 0 {
 		t.Fatal("wrote into substituted directory")
 	}
@@ -501,12 +501,12 @@ func TestPermissionsAndPrivateErrors(t *testing.T) {
 	apply(t, p, collection(revision1, []byte(`{"secret":"never-log"}`)), `"private-tag"`)
 	if runtime.GOOS == "linux" {
 		for name := range files(t, p.configDir) {
-			info, err := os.Stat(filepath.Join(p.configDir, "dscregsync", name))
+			info, err := os.Stat(filepath.Join(p.configDir, "fleetsync", name))
 			if err != nil || info.Mode().Perm() != 0600 {
 				t.Fatal("managed file is not private")
 			}
 		}
-		info, err := os.Stat(filepath.Join(p.configDir, "dscregsync"))
+		info, err := os.Stat(filepath.Join(p.configDir, "fleetsync"))
 		if err != nil || info.Mode().Perm() != 0700 {
 			t.Fatal("managed directory is not private")
 		}

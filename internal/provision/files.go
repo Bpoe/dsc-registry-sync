@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/config"
 )
 
 type stagedFile struct {
@@ -65,7 +65,9 @@ func Prepare(path string, cfg config.Config) (_ *Files, err error) {
 		return nil, err
 	}
 	root := files.root()
-	for _, name := range []string{filepath.Base(path), filepath.Base(cfg.APIKeyFile)} {
+	for _, name := range []string{
+		filepath.Base(path), filepath.Base(cfg.APIKeyFile), "dscregsyncd.json", "dscregsyncd.key",
+	} {
 		if _, statErr := root.Lstat(name); statErr == nil {
 			return nil, errConfigured
 		} else if !errors.Is(statErr, os.ErrNotExist) {
@@ -84,7 +86,7 @@ func Prepare(path string, cfg config.Config) (_ *Files, err error) {
 	if err = files.config.file.Sync(); err != nil {
 		return nil, err
 	}
-	probe := ".dscregsync-register-" + rand.Text() + ".probe"
+	probe := ".fleetsync-register-" + rand.Text() + ".probe"
 	if err = root.Link(files.key.name, probe); err != nil {
 		return nil, err
 	}
@@ -173,7 +175,7 @@ func (f *Files) check() error {
 }
 
 func (f *Files) stage(stage *stagedFile, target string) error {
-	name := ".dscregsync-register-" + rand.Text() + ".tmp"
+	name := ".fleetsync-register-" + rand.Text() + ".tmp"
 	file, err := createFile(f.root(), name)
 	if err != nil {
 		return err

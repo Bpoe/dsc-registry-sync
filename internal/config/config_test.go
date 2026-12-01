@@ -20,11 +20,11 @@ func writeConfig(t *testing.T, data []byte) string {
 }
 
 func TestLoadDefaults(t *testing.T) {
-	cfg, err := Load(writeConfig(t, []byte(`{"registryUrl":"https://registry.example/"}`)))
+	cfg, err := Load(writeConfig(t, []byte(`{"serverUrl":"https://fleetcfg.example/"}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.RegistryURL != "https://registry.example" ||
+	if cfg.ServerURL != "https://fleetcfg.example" ||
 		cfg.RequestTimeoutSeconds != 30 || cfg.PollFallbackSeconds != 300 {
 		t.Fatal("incorrect defaults")
 	}
@@ -45,7 +45,7 @@ func TestLoadDefaults(t *testing.T) {
 func TestLoadOverrides(t *testing.T) {
 	root := t.TempDir()
 	expected := Config{
-		RegistryURL: "http://127.0.0.1:8080", APIKeyFile: filepath.Join(root, "key"),
+		ServerURL: "http://127.0.0.1:8080", APIKeyFile: filepath.Join(root, "key"),
 		ConfigDir: root, ResultsDir: filepath.Join(root, "results"),
 		RequestTimeoutSeconds: 1, PollFallbackSeconds: 5,
 	}
@@ -61,7 +61,7 @@ func TestLoadOverrides(t *testing.T) {
 
 func TestLoadUnknownFields(t *testing.T) {
 	expected := Defaults()
-	expected.RegistryURL = "https://registry.example"
+	expected.ServerURL = "https://fleetcfg.example"
 	for _, test := range []struct {
 		name  string
 		value string
@@ -69,12 +69,12 @@ func TestLoadUnknownFields(t *testing.T) {
 		{"string", `"ignored"`},
 		{"number", `123456789012345678901234567890e9999`},
 		{"boolean", `true`},
-		{"object", `{"registryUrl":null,"configDir":"relative","nested":{"enabled":true}}`},
+		{"object", `{"serverUrl":null,"configDir":"relative","nested":{"enabled":true}}`},
 		{"array", `["ignored",42,false,{"requestTimeoutSeconds":null},null]`},
 		{"null", `null`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			body := `{"registryUrl":"https://registry.example/","futureSetting":` + test.value + `}`
+			body := `{"serverUrl":"https://fleetcfg.example/","futureSetting":` + test.value + `}`
 			cfg, err := Load(writeConfig(t, []byte(body)))
 			if err != nil {
 				t.Fatal(err)
@@ -89,7 +89,7 @@ func TestLoadUnknownFields(t *testing.T) {
 func TestLoadMixedKnownAndUnknownFields(t *testing.T) {
 	root := t.TempDir()
 	expected := Config{
-		RegistryURL: "https://registry.example", APIKeyFile: filepath.Join(root, "key"),
+		ServerURL: "https://fleetcfg.example", APIKeyFile: filepath.Join(root, "key"),
 		ConfigDir: root, ResultsDir: filepath.Join(root, "results"),
 		RequestTimeoutSeconds: 45, PollFallbackSeconds: 600,
 	}
@@ -112,7 +112,7 @@ func TestLoadInvalidRecognizedFieldTypes(t *testing.T) {
 		name   string
 		values []string
 	}{
-		{"registryUrl", []string{`null`, `42`, `true`, `{}`, `[]`}},
+		{"serverUrl", []string{`null`, `42`, `true`, `{}`, `[]`}},
 		{"apiKeyFile", []string{`null`, `42`, `true`, `{}`, `[]`}},
 		{"configDir", []string{`null`, `42`, `true`, `{}`, `[]`}},
 		{"resultsDir", []string{`null`, `42`, `true`, `{}`, `[]`}},
@@ -122,8 +122,8 @@ func TestLoadInvalidRecognizedFieldTypes(t *testing.T) {
 		for _, value := range field.values {
 			t.Run(field.name+"/"+value, func(t *testing.T) {
 				body := `{"futureSetting":null,"` + field.name + `":` + value
-				if field.name != "registryUrl" {
-					body += `,"registryUrl":"https://registry.example"`
+				if field.name != "serverUrl" {
+					body += `,"serverUrl":"https://fleetcfg.example"`
 				}
 				if _, err := Load(writeConfig(t, []byte(body+`}`))); err == nil {
 					t.Fatal("accepted invalid recognized field")
@@ -134,16 +134,16 @@ func TestLoadInvalidRecognizedFieldTypes(t *testing.T) {
 }
 
 func TestLoadCaseInsensitiveFields(t *testing.T) {
-	cfg, err := Load(writeConfig(t, []byte(`{"REGISTRYURL":"https://registry.example","REQUESTTIMEOUTSECONDS":45}`)))
+	cfg, err := Load(writeConfig(t, []byte(`{"REGISTRYURL":"https://fleetcfg.example","REQUESTTIMEOUTSECONDS":45}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.RegistryURL != "https://registry.example" || cfg.RequestTimeoutSeconds != 45 {
+	if cfg.ServerURL != "https://fleetcfg.example" || cfg.RequestTimeoutSeconds != 45 {
 		t.Fatal("case-insensitive fields were not bound")
 	}
 	for _, body := range []string{
-		`{"registryUrl":"https://registry.example","POLLfallbackSeconds":null}`,
-		`{"registryUrl":"https://registry.example","pollFallbackSeconds":300,"POLLFALLBACKSECONDS":600}`,
+		`{"serverUrl":"https://fleetcfg.example","POLLfallbackSeconds":null}`,
+		`{"serverUrl":"https://fleetcfg.example","pollFallbackSeconds":300,"POLLFALLBACKSECONDS":600}`,
 	} {
 		if _, err := Load(writeConfig(t, []byte(body))); err == nil {
 			t.Fatal("accepted null or duplicate case-insensitive field")
@@ -152,7 +152,7 @@ func TestLoadCaseInsensitiveFields(t *testing.T) {
 }
 
 func TestLoadSizeLimit(t *testing.T) {
-	body := `{"registryUrl":"https://registry.example","futureSetting":""}`
+	body := `{"serverUrl":"https://fleetcfg.example","futureSetting":""}`
 	body = strings.Replace(body, `"futureSetting":""`, `"futureSetting":"`+strings.Repeat("x", (64<<10)-len(body))+`"`, 1)
 	if _, err := Load(writeConfig(t, []byte(body))); err != nil {
 		t.Fatal(err)
@@ -164,26 +164,26 @@ func TestLoadSizeLimit(t *testing.T) {
 
 func TestInvalidConfiguration(t *testing.T) {
 	for _, body := range []string{
-		`null`, `[]`, `{}`, `{} {}`, `{"registryUrl":`,
-		`{"registryUrl":"https://registry.example","registryUrl":"https://other.example"}`,
-		`{"registryUrl":"https://registry.example","RegistryUrl":"https://other.example"}`,
-		`{"registryUrl":"https://registry.example","futureSetting":true,"futureSetting":null}`,
-		`{"registryUrl":"https://registry.example","futureSetting":true,"future\u0053etting":null}`,
-		`{"registryUrl":"https://registry.example","futureSetting":{"enabled":true,"enabled":false}}`,
-		`{"registryUrl":"https://registry.example","futureSetting":[{"enabled":true,"enabled":false}]}`,
-		`{"registryUrl":"https://registry.example","futureSetting":[1,]}`,
-		`{"registryUrl":"https://registry.example","futureSetting":null} {}`,
-		`{"registryUrl":"https://registry.example","futureSetting":` + strings.Repeat("[", 130) + `0` + strings.Repeat("]", 130) + `}`,
-		"{\"registryUrl\":\"https://registry.example\",\"futureSetting\":\"\xff\"}",
-		`{"registryUrl":"https://registry.example","pollFallbackSeconds":null}`,
-		`{"registryUrl":"https://registry.example","pollFallbackSeconds":4}`,
-		`{"registryUrl":"https://registry.example","pollFallbackSeconds":3601}`,
-		`{"registryUrl":"https://registry.example","requestTimeoutSeconds":0}`,
-		`{"registryUrl":"https://registry.example","requestTimeoutSeconds":301}`,
-		`{"registryUrl":"https://registry.example","requestTimeoutSeconds":"30"}`,
-		`{"registryUrl":"https://registry.example","configDir":"relative"}`,
-		`{"registryUrl":"https://registry.example","apiKeyFile":""}`,
-		`{"registryUrl":"https://registry.example","resultsDir":null}`,
+		`null`, `[]`, `{}`, `{} {}`, `{"serverUrl":`,
+		`{"serverUrl":"https://fleetcfg.example","serverUrl":"https://other.example"}`,
+		`{"serverUrl":"https://fleetcfg.example","RegistryUrl":"https://other.example"}`,
+		`{"serverUrl":"https://fleetcfg.example","futureSetting":true,"futureSetting":null}`,
+		`{"serverUrl":"https://fleetcfg.example","futureSetting":true,"future\u0053etting":null}`,
+		`{"serverUrl":"https://fleetcfg.example","futureSetting":{"enabled":true,"enabled":false}}`,
+		`{"serverUrl":"https://fleetcfg.example","futureSetting":[{"enabled":true,"enabled":false}]}`,
+		`{"serverUrl":"https://fleetcfg.example","futureSetting":[1,]}`,
+		`{"serverUrl":"https://fleetcfg.example","futureSetting":null} {}`,
+		`{"serverUrl":"https://fleetcfg.example","futureSetting":` + strings.Repeat("[", 130) + `0` + strings.Repeat("]", 130) + `}`,
+		"{\"serverUrl\":\"https://fleetcfg.example\",\"futureSetting\":\"\xff\"}",
+		`{"serverUrl":"https://fleetcfg.example","pollFallbackSeconds":null}`,
+		`{"serverUrl":"https://fleetcfg.example","pollFallbackSeconds":4}`,
+		`{"serverUrl":"https://fleetcfg.example","pollFallbackSeconds":3601}`,
+		`{"serverUrl":"https://fleetcfg.example","requestTimeoutSeconds":0}`,
+		`{"serverUrl":"https://fleetcfg.example","requestTimeoutSeconds":301}`,
+		`{"serverUrl":"https://fleetcfg.example","requestTimeoutSeconds":"30"}`,
+		`{"serverUrl":"https://fleetcfg.example","configDir":"relative"}`,
+		`{"serverUrl":"https://fleetcfg.example","apiKeyFile":""}`,
+		`{"serverUrl":"https://fleetcfg.example","resultsDir":null}`,
 		strings.Repeat(" ", (64<<10)+1),
 	} {
 		if _, err := Load(writeConfig(t, []byte(body))); err == nil {
@@ -194,19 +194,19 @@ func TestInvalidConfiguration(t *testing.T) {
 		t.Error("accepted missing service configuration")
 	}
 	path := writeConfig(t, []byte(`{}`))
-	data, _ := json.Marshal(map[string]any{"registryUrl": "https://registry.example", "configDir": path})
+	data, _ := json.Marshal(map[string]any{"serverUrl": "https://fleetcfg.example", "configDir": path})
 	if _, err := Load(writeConfig(t, data)); err == nil {
 		t.Error("accepted a regular file as configDir")
 	}
 }
 
-func TestRegistryURLPolicyAndPrivacy(t *testing.T) {
+func TestServerURLPolicyAndPrivacy(t *testing.T) {
 	secret := rand.Text()
 	for _, test := range []struct {
 		url   string
 		valid bool
 	}{
-		{"https://registry.example.com", true},
+		{"https://fleetcfg.example.com", true},
 		{"http://localhost:8080", true},
 		{"http://localhost", true},
 		{"http://127.0.0.1:8080", true},
@@ -217,15 +217,15 @@ func TestRegistryURLPolicyAndPrivacy(t *testing.T) {
 		{"http://8.8.8.8:8080", true},
 		{"http://192.0.2.1", true},
 		{"http://[2001:db8::1]:8080", true},
-		{"http://registry.internal", true},
-		{"http://registry.example.com", true},
+		{"http://fleetcfg.internal", true},
+		{"http://fleetcfg.example.com", true},
 		{"http://127.0.0.1.example", true},
-		{"http://registry.internal/", true},
+		{"http://fleetcfg.internal/", true},
 		{"ftp://localhost", false},
-		{"file://registry.internal", false},
+		{"file://fleetcfg.internal", false},
 		{"://" + secret, false},
 	} {
-		data, _ := json.Marshal(map[string]any{"registryUrl": test.url})
+		data, _ := json.Marshal(map[string]any{"serverUrl": test.url})
 		_, err := Load(writeConfig(t, data))
 		if (err == nil) != test.valid {
 			t.Errorf("incorrect URL policy result for %s", test.url)
@@ -236,19 +236,19 @@ func TestRegistryURLPolicyAndPrivacy(t *testing.T) {
 	}
 	for _, scheme := range []string{"http", "https"} {
 		for _, address := range []string{
-			"", "registry.example:0", "registry.example:65536", "registry.example:",
-			"registry.example:invalid", "[::1", "registry.example/v1",
-			"registry.example/?machineId=" + secret, "registry.example/?",
-			"registry.example/#" + secret, "registry.example/#",
-			"user:" + secret + "@registry.example", "registry.example/%2f",
+			"", "fleetcfg.example:0", "fleetcfg.example:65536", "fleetcfg.example:",
+			"fleetcfg.example:invalid", "[::1", "fleetcfg.example/v1",
+			"fleetcfg.example/?machineId=" + secret, "fleetcfg.example/?",
+			"fleetcfg.example/#" + secret, "fleetcfg.example/#",
+			"user:" + secret + "@fleetcfg.example", "fleetcfg.example/%2f",
 		} {
-			data, _ := json.Marshal(map[string]any{"registryUrl": scheme + "://" + address})
+			data, _ := json.Marshal(map[string]any{"serverUrl": scheme + "://" + address})
 			if _, err := Load(writeConfig(t, data)); err == nil || strings.Contains(err.Error(), secret) {
 				t.Error("invalid origin accepted or disclosed a value")
 			}
 		}
 	}
-	data, _ := json.Marshal(map[string]any{"registryUrl": "https://registry.example", "requestTimeoutSeconds": secret, secret: secret})
+	data, _ := json.Marshal(map[string]any{"serverUrl": "https://fleetcfg.example", "requestTimeoutSeconds": secret, secret: secret})
 	_, err := Load(writeConfig(t, data))
 	if err == nil || strings.Contains(err.Error(), secret) {
 		t.Fatal("field-type validation was not private")
@@ -257,9 +257,9 @@ func TestRegistryURLPolicyAndPrivacy(t *testing.T) {
 
 func TestLoadLegacyTransportSettingIgnored(t *testing.T) {
 	expected := Defaults()
-	expected.RegistryURL = "http://registry.internal:8080"
+	expected.ServerURL = "http://fleetcfg.internal:8080"
 	for _, value := range []string{`true`, `false`, `null`, `"ignored"`, `42`, `{}`, `[]`} {
-		body := `{"registryUrl":"http://registry.internal:8080","allowInsecureLoopback":` + value + `}`
+		body := `{"serverUrl":"http://fleetcfg.internal:8080","allowInsecureLoopback":` + value + `}`
 		cfg, err := Load(writeConfig(t, []byte(body)))
 		if err != nil || cfg != expected {
 			t.Fatal("obsolete transport setting was not ignored")
@@ -286,5 +286,20 @@ func TestReadAPIKey(t *testing.T) {
 	}
 	if _, err := ReadAPIKey(t.TempDir()); err == nil {
 		t.Error("accepted a directory as key file")
+	}
+}
+
+func TestLegacyServerURL(t *testing.T) {
+	cfg, err := Load(writeConfig(t, []byte("{\"registryUrl\":\"https://fleetcfg.example/\"}")))
+	if err != nil || cfg.ServerURL != "https://fleetcfg.example" {
+		t.Fatalf("legacy origin failed to load: %v", err)
+	}
+	for _, body := range []string{
+		"{\"registryUrl\":null}",
+		"{\"RegistryURL\":\"https://fleetcfg.example\",\"serverUrl\":\"https://other.example\"}",
+	} {
+		if _, err := Load(writeConfig(t, []byte(body))); err == nil {
+			t.Fatalf("accepted ambiguous or invalid origin: %s", body)
+		}
 	}
 }

@@ -31,7 +31,7 @@ func holdConfiguration(t *testing.T, path string) *os.File {
 func TestWindowsETagReplacementFailureRetainsOldValidator(t *testing.T) {
 	p := newPublisher(t)
 	apply(t, p, collection(revision1, nil), `"old"`)
-	file := holdConfiguration(t, filepath.Join(p.configDir, "dscregsync", "machine.etag"))
+	file := holdConfiguration(t, filepath.Join(p.configDir, "fleetsync", "machine.etag"))
 	defer file.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
@@ -65,7 +65,7 @@ func TestWindowsPrivateACLs(t *testing.T) {
 		names = append(names, name)
 	}
 	for _, name := range names {
-		file, err := os.Open(filepath.Join(p.configDir, "dscregsync", name))
+		file, err := os.Open(filepath.Join(p.configDir, "fleetsync", name))
 		if err != nil {
 			t.Fatal(err)
 		}

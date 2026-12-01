@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/publish"
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
-	"github.com/Bpoe/dsc-registry-sync/internal/testutil"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
+	"github.com/Bpoe/fleetsync/internal/publish"
+	"github.com/Bpoe/fleetsync/internal/testutil"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -28,8 +28,8 @@ const (
 	revision2 = "22222222-2222-4222-8222-222222222222"
 )
 
-func desired(revision string) *registry.Collection {
-	return &registry.Collection{Configurations: []registry.Configuration{{
+func desired(revision string) *fleetcfg.Collection {
+	return &fleetcfg.Collection{Configurations: []fleetcfg.Configuration{{
 		Name: "docker", Revision: revision, Template: []byte("{}"),
 	}}}
 }
@@ -38,7 +38,7 @@ func testService(t *testing.T, handler http.HandlerFunc) *Service {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	client := registry.NewClient(server.URL, "dscm_test.secret", time.Second)
+	client := fleetcfg.NewClient(server.URL, "dscm_test.secret", time.Second)
 	t.Cleanup(client.Close)
 	root := t.TempDir()
 	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
@@ -62,7 +62,7 @@ func fixture(t *testing.T, name string) []byte {
 
 func publishResult(t *testing.T, s *Service, data []byte) {
 	t.Helper()
-	dir := filepath.Join(s.root, "dscregsync")
+	dir := filepath.Join(s.root, "fleetsync")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestMissingDirectoryAndCompleteDestinations(t *testing.T) {
 	if body := receive(t, requests); !bytes.Contains(body, data) {
 		t.Fatal("new directory publication was lost or altered")
 	}
-	dir := filepath.Join(s.root, "dscregsync")
+	dir := filepath.Join(s.root, "fleetsync")
 	if err := os.WriteFile(filepath.Join(dir, ".dscd-incomplete"), []byte(`{"partial":`), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestRecoveryScanAfterOverflowAndDirectoryReplacement(t *testing.T) {
 	first := receive(t, watchers)
 	receive(t, requests)
 	// Simulate lost notifications, then a genuine watcher overflow indication.
-	if err := first.Remove(filepath.Join(s.root, "dscregsync")); err != nil {
+	if err := first.Remove(filepath.Join(s.root, "fleetsync")); err != nil {
 		t.Fatal(err)
 	}
 	data := fixture(t, "succeeded")
@@ -268,7 +268,7 @@ func TestRecoveryScanAfterOverflowAndDirectoryReplacement(t *testing.T) {
 	if body := receive(t, requests); !bytes.Contains(body, data) {
 		t.Fatal("recovery missed latest result")
 	}
-	dir := filepath.Join(s.root, "dscregsync")
+	dir := filepath.Join(s.root, "fleetsync")
 	if err := os.Rename(dir, filepath.Join(s.root, "old-results")); err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +288,7 @@ func TestMixedResultNamesDuringStartupAndRecovery(t *testing.T) {
 			var logs bytes.Buffer
 			s.log = slog.New(slog.NewJSONHandler(&logs, nil))
 			s.publisher = publish.New(filepath.Join(filepath.Dir(s.root), "config.d"), s.root, s.log)
-			managed := filepath.Join(s.root, "dscregsync")
+			managed := filepath.Join(s.root, "fleetsync")
 			invalid := func() {
 				t.Helper()
 				for _, name := range []string{"UPPER", "BAD-private-filename"} {
@@ -423,7 +423,7 @@ func TestUploadPoliciesLatestOnlyAndPrivacy(t *testing.T) {
 			if strings.Contains(logs.String(), "HTTP connections are not encrypted") {
 				t.Fatal("report uploads emitted a registration-only transport warning")
 			}
-			if err := os.Remove(filepath.Join(s.root, "dscregsync", "docker.json.result.json")); err != nil {
+			if err := os.Remove(filepath.Join(s.root, "fleetsync", "docker.json.result.json")); err != nil {
 				t.Fatal(err)
 			}
 			if !s.attempt(context.Background(), "docker", state) {
@@ -455,7 +455,7 @@ func TestInFlightHistoricalUploadDoesNotBlockUpdate(t *testing.T) {
 	if err := receive(t, updated); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.publisher.Apply(context.Background(), &registry.Collection{Configurations: []registry.Configuration{}}, `"removed"`); err != nil {
+	if err := s.publisher.Apply(context.Background(), &fleetcfg.Collection{Configurations: []fleetcfg.Configuration{}}, `"removed"`); err != nil {
 		t.Fatal(err)
 	}
 	// Already captured old bytes may finish after desired state changes/removal.

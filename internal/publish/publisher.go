@@ -1,4 +1,4 @@
-// Package publish owns Registry inputs and their committed revision state.
+// Package publish owns Fleet Config inputs and their committed revision state.
 package publish
 
 import (
@@ -12,7 +12,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
+	"github.com/Bpoe/fleetsync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
 )
 
 type unitLock struct {
@@ -42,7 +43,7 @@ func New(configDir, resultsDir string, log *slog.Logger) *Publisher {
 // WithUnit serializes publication with result snapshot reads. Do not
 // perform network I/O in action, or call Apply/WithUnit recursively from it.
 func (p *Publisher) WithUnit(ctx context.Context, name string, action func() error) error {
-	if !registry.ValidName(name) {
+	if !fleetcfg.ValidName(name) {
 		return errors.New("invalid managed configuration name")
 	}
 	p.mu.Lock()
@@ -76,11 +77,11 @@ func (p *Publisher) WithUnit(ctx context.Context, name string, action func() err
 // Apply commits the validator only after the entire authoritative 200 succeeds.
 // Partial changes are deliberately not rolled back; the old validator requests
 // the collection again, and missing templates force incomplete units to retry.
-func (p *Publisher) Apply(ctx context.Context, collection *registry.Collection, etag string) (err error) {
+func (p *Publisher) Apply(ctx context.Context, collection *fleetcfg.Collection, etag string) (err error) {
 	if err := collection.Validate(); err != nil {
 		return err
 	}
-	if !registry.ValidETag(etag) {
+	if !fleetcfg.ValidETag(etag) {
 		return errors.New("invalid collection validator")
 	}
 	select {
@@ -90,6 +91,9 @@ func (p *Publisher) Apply(ctx context.Context, collection *registry.Collection, 
 		return ctx.Err()
 	}
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := config.CheckLegacyLayout(p.configDir, p.resultsDir); err != nil {
 		return err
 	}
 	// Underlying filesystem errors can contain configured paths or link targets.
@@ -191,7 +195,7 @@ func (p *Publisher) localNames(dir *directory) (map[string]bool, error) {
 		default:
 			return nil, errors.New("unexpected entry in exclusively owned input directory")
 		}
-		if !registry.ValidName(name) {
+		if !fleetcfg.ValidName(name) {
 			return nil, errors.New("unsafe local managed name")
 		}
 		if _, err := dir.regular(file); err != nil {
@@ -210,7 +214,7 @@ func (p *Publisher) localNames(dir *directory) (map[string]bool, error) {
 	}
 	for _, entry := range entries {
 		if name, ok := strings.CutSuffix(entry.Name(), ".json.result.json"); ok {
-			if !registry.ValidName(name) {
+			if !fleetcfg.ValidName(name) {
 				return nil, errors.New("unsafe local result name")
 			}
 			if _, err := results.regular(entry.Name()); err != nil {
@@ -222,7 +226,7 @@ func (p *Publisher) localNames(dir *directory) (map[string]bool, error) {
 	return names, nil
 }
 
-func (p *Publisher) install(ctx context.Context, dir *directory, unit registry.Configuration) (err error) {
+func (p *Publisher) install(ctx context.Context, dir *directory, unit fleetcfg.Configuration) (err error) {
 	hasParameters := len(unit.Parameters) != 0 && !bytes.Equal(bytes.TrimSpace(unit.Parameters), []byte("null"))
 	current, err := dir.current(unit.Name, unit.Revision, hasParameters)
 	if err != nil || current {

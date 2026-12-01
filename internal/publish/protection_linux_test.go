@@ -33,7 +33,7 @@ func TestLinuxStaleInodeCannotDeleteReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer dir.close()
-	path := filepath.Join(p.configDir, "dscregsync", "docker.json")
+	path := filepath.Join(p.configDir, "fleetsync", "docker.json")
 	old := holdConfiguration(t, path)
 	defer old.Close()
 	if err := dir.root.Rename("docker.json", ".old-inode"); err != nil {
@@ -58,7 +58,7 @@ func TestLinuxStaleInodeCannotDeleteReplacement(t *testing.T) {
 func TestLinuxFIFORejectedWithoutBlocking(t *testing.T) {
 	p := newPublisher(t)
 	put(t, p.configDir, "machine.etag", `"old"`)
-	if err := syscall.Mkfifo(filepath.Join(p.configDir, "dscregsync", "docker.json"), 0600); err != nil {
+	if err := syscall.Mkfifo(filepath.Join(p.configDir, "fleetsync", "docker.json"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.Apply(context.Background(), collection(revision1, nil), `"new"`); err == nil {

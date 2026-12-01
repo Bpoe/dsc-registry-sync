@@ -13,9 +13,9 @@ esac
 output="$(realpath -m "${1:-dist}")"
 mkdir -p "$output"
 stage="$(mktemp -d)"
-trap 'rm -f "$stage/dscregsyncd"; rmdir "$stage"' EXIT
-export BINARY_PATH="$stage/dscregsyncd"
-CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-X main.version=$VERSION" -o "$BINARY_PATH" ./cmd/dscregsyncd
+trap 'rm -f "$stage/fleetsyncd"; rmdir "$stage"' EXIT
+export BINARY_PATH="$stage/fleetsyncd"
+CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-X main.version=$VERSION" -o "$BINARY_PATH" ./cmd/fleetsyncd
 for format in deb rpm; do
     nfpm package --config packaging/linux/nfpm.yaml --packager "$format" --target "$output/"
 done

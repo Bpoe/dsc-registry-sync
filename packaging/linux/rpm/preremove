@@ -2,7 +2,7 @@
 set -eu
 if [ "$1" -eq 0 ]; then
     if [ -d /run/systemd/system ]; then
-        systemctl stop dscregsyncd.service
+        systemctl stop fleetsyncd.service
     fi
-    systemctl disable dscregsyncd.service
+    systemctl disable fleetsyncd.service
 fi

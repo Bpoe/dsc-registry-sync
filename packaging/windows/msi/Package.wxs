@@ -1,24 +1,30 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
-  <Package Name="DSC Registry Sync" Manufacturer="Bpoe"
+  <Package Name="Fleet Config Sync" Manufacturer="Bpoe"
            Version="$(var.ProductVersion)" UpgradeCode="{AA0611B9-3138-485D-B94C-92C62D9274B2}"
            Scope="perMachine" InstallerVersion="500" Language="1033">
-    <MajorUpgrade DowngradeErrorMessage="A newer DSC Registry Sync is installed."
+    <MajorUpgrade DowngradeErrorMessage="A newer Fleet Config Sync is installed."
                   Schedule="afterInstallInitialize" />
+    <Property Id="LEGACYSERVICE" Secure="yes">
+      <RegistrySearch Id="LegacyService" Root="HKLM"
+                      Key="SYSTEM\CurrentControlSet\Services\dscregsyncd" Name="ImagePath" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT LEGACYSERVICE"
+            Message="Remove the manually installed dscregsyncd service before installing fleetsyncd." />
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="dscregsyncd">
-        <Component Id="Daemon" Guid="{4EEC6EF8-A5A5-4371-B04E-01562CC16954}" Bitness="always64">
+      <Directory Id="INSTALLFOLDER" Name="fleetsyncd">
+        <Component Id="Daemon" Guid="{7B1A89E2-8306-4591-96E1-7E50DD15C5A1}" Bitness="always64">
           <CreateFolder>
             <PermissionEx Sddl="O:SYG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)" />
           </CreateFolder>
-          <File Id="DaemonFile" Source="$(var.BinaryPath)" Name="dscregsyncd.exe"
+          <File Id="DaemonFile" Source="$(var.BinaryPath)" Name="fleetsyncd.exe"
                 KeyPath="yes" DefaultVersion="$(var.ProductVersion).0" DefaultLanguage="0" />
-          <ServiceInstall Id="SyncService" Name="dscregsyncd" DisplayName="DSC Registry Sync"
-                          Description="Synchronizes Registry desired state and uploads local DSC results."
+          <ServiceInstall Id="SyncService" Name="fleetsyncd" DisplayName="Fleet Config Sync"
+                          Description="Synchronizes Fleet Config desired state and uploads local DSC results."
                           Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem"
-                          Arguments='-config "[CommonAppDataFolder]dsc\dscregsyncd.json"' Vital="yes">
+                          Arguments='-config "[CommonAppDataFolder]dsc\fleetsyncd.json"' Vital="yes">
             <ServiceConfig FailureActionsWhen="failedToStopOrReturnedError"
                            OnInstall="yes" OnReinstall="yes" />
             <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart"
@@ -26,10 +32,10 @@
                                 RestartServiceDelayInSeconds="5" />
           </ServiceInstall>
           <!-- Provision credentials before explicitly starting the service. -->
-          <ServiceControl Id="SyncControl" Name="dscregsyncd" Stop="both" Remove="both" Wait="yes" />
+          <ServiceControl Id="SyncControl" Name="fleetsyncd" Stop="both" Remove="both" Wait="yes" />
         </Component>
-        <Component Id="EventSource" Guid="{22BCC42E-9818-47D6-AB92-8A32CBF8A252}" Bitness="always64">
-          <RegistryKey Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\dscregsyncd"
+        <Component Id="EventSource" Guid="{F8E8538C-1DC4-4D5D-A6B8-0EB243A8A4E6}" Bitness="always64">
+          <RegistryKey Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\fleetsyncd"
                        ForceDeleteOnUninstall="yes">
             <RegistryValue Name="EventMessageFile" Type="expandable"
                            Value="[System64Folder]EventCreate.exe" KeyPath="yes" />
@@ -37,12 +43,12 @@
             <RegistryValue Name="CustomSource" Type="integer" Value="1" />
           </RegistryKey>
         </Component>
-        <Component Id="License" Guid="{7FD9546B-7B96-49F2-8A96-C3B9A25A3673}" Bitness="always64">
+        <Component Id="License" Guid="{9C4C3683-E476-48EA-BC7C-8D9615F59815}" Bitness="always64">
           <File Source="$(sys.SOURCEFILEDIR)..\..\..\LICENSE" KeyPath="yes" />
         </Component>
       </Directory>
     </StandardDirectory>
-    <Feature Id="Complete" Title="DSC Registry Sync" Level="1">
+    <Feature Id="Complete" Title="Fleet Config Sync" Level="1">
       <ComponentRef Id="Daemon" />
       <ComponentRef Id="EventSource" />
       <ComponentRef Id="License" />

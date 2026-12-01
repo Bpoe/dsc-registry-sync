@@ -4,5 +4,5 @@ arch: ${GOARCH}
 platform: linux
 version: 0.0.7
 maintainer: Bpoe <Bpoe@users.noreply.github.com>
-description: Empty DSC Reconciler dependency fixture for dscregsyncd package tests
+description: Empty DSC Reconciler dependency fixture for fleetsyncd package tests
 license: MIT

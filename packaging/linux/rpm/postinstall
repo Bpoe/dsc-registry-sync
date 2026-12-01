@@ -2,7 +2,7 @@
 set -eu
 for directory in /etc/dsc /etc/dsc/config.d /var/lib/dsc /var/lib/dsc/results.d; do
     if [ -L "$directory" ] || { [ -e "$directory" ] && [ ! -d "$directory" ]; }; then
-        echo "dscregsyncd: unsafe service directory" >&2
+        echo "fleetsyncd: unsafe service directory" >&2
         exit 1
     fi
     if [ ! -d "$directory" ]; then
@@ -10,13 +10,13 @@ for directory in /etc/dsc /etc/dsc/config.d /var/lib/dsc /var/lib/dsc/results.d;
     fi
 done
 if [ "$1" -eq 1 ]; then
-    systemctl enable dscregsyncd.service
+    systemctl enable fleetsyncd.service
 fi
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
     if [ "$1" -eq 1 ]; then
-        systemctl start dscregsyncd.service
+        systemctl start fleetsyncd.service
     else
-        systemctl try-restart dscregsyncd.service
+        systemctl try-restart fleetsyncd.service
     fi
 fi

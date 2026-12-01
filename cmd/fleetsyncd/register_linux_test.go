@@ -27,7 +27,7 @@ func requireRegistrationPrivilege(t *testing.T) {
 }
 
 func TestRegistrationCommandProcess(t *testing.T) {
-	if os.Getenv("DSCREGSYNC_TEST_REGISTER_PROCESS") != "1" {
+	if os.Getenv("FLEETSYNC_TEST_REGISTER_PROCESS") != "1" {
 		t.Skip("registration command subprocess")
 	}
 	os.Args = append(os.Args[:1], os.Args[3:]...)
@@ -57,7 +57,7 @@ func TestRegistrationSignalCleanup(t *testing.T) {
 				defer cancel()
 				cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestRegistrationCommandProcess$", "--",
 					"register", "foobar", "--server", server.URL, "--config", path)
-				cmd.Env = append(os.Environ(), "DSCREGSYNC_TEST_REGISTER_PROCESS=1")
+				cmd.Env = append(os.Environ(), "FLEETSYNC_TEST_REGISTER_PROCESS=1")
 				var output bytes.Buffer
 				cmd.Stdout, cmd.Stderr = &output, &output
 				var terminal *os.File
@@ -108,7 +108,7 @@ func TestRegistrationSignalCleanup(t *testing.T) {
 					case <-ticker.C:
 						switch phase {
 						case "stdin":
-							staged, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".dscregsync-register-*.tmp"))
+							staged, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".fleetsync-register-*.tmp"))
 							if err != nil {
 								t.Fatal(err)
 							}

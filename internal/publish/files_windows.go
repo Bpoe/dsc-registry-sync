@@ -8,7 +8,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/privatefs"
+	"github.com/Bpoe/fleetsync/internal/privatefs"
 	"golang.org/x/sys/windows"
 )
 

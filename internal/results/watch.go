@@ -9,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Bpoe/dsc-registry-sync/internal/registry"
+	"github.com/Bpoe/fleetsync/internal/config"
+	"github.com/Bpoe/fleetsync/internal/fleetcfg"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -47,7 +48,7 @@ func (s *Service) watchOnce(ctx context.Context) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, watcher.Close()) }()
-	target := filepath.Join(s.root, "dscregsync")
+	target := filepath.Join(s.root, config.ManagedDirectory)
 	paths := directoryChain(target)
 	// Subscribe to each existing ancestor before inspecting its child. This
 	// covers missing roots, fast mkdir+publish, and replacement of watched dirs.
@@ -111,7 +112,7 @@ func (s *Service) watchOnce(ctx context.Context) (err error) {
 			if !ok {
 				continue
 			}
-			if !registry.ValidName(name) {
+			if !fleetcfg.ValidName(name) {
 				s.log.Warn("ignoring unsafe result notification name")
 				continue
 			}
